@@ -141,7 +141,8 @@ Output: `out/hs-boot-loader-<layout>.zip`. The builder includes the stock-app ha
 
 ### Legal and attribution
 
-- The loader is MIT (`LICENSE`). Keep `NOTICE.txt` with it: it credits SampleBoot, the fonts and
+- The Henry Skillz, D.S.B and Drums Sample Bass names and artwork are reserved (`LICENSE`).
+- The loader code is MIT (`LICENSE`). Keep `NOTICE.txt` with it: it credits SampleBoot, the fonts and
   the signing method. The builder puts both on the card.
 - Third-party OSes stay under their own licences. Do not bundle one without
   the author's permission.

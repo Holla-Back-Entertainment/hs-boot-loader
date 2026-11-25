@@ -19,3 +19,16 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+-------------------------------------------------------------------------------
+RESERVED: NAMES AND ARTWORK
+
+The MIT licence above covers the code. It does not cover the following, which stay
+(c) 2026 Holla Back Entertainment (Henry Skillz), all rights reserved:
+
+- the names "Henry Skillz", "D.S.B" and "Drums Sample Bass"
+- the Drums Sample Bass artwork (src/os/dsb_logo.h) and pictures of it, including
+  docs/screens/splash-loading.png
+
+You may pass on unmodified copies of this loader, built from this source, with the
+names and artwork in place. A modified version must remove or replace them.
