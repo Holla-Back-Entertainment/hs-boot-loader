@@ -49,6 +49,7 @@ panel's bytes pass through untouched.
 - `src/boot/boot.sh`, `back.sh`: the session and the way back.
 - `src/boot/hsboot.c`, `menu.c`, `menu.h`, `bootdraw.h`: the menu, splash screens and entry parsing.
 - `src/boot/hs-menukey.c`: the SHIFT+STOP shim.
+- `docs/IMPLEMENTING.md`: how to add an OS entry and how to ship a loader-only card.
 - `src/hw.h`, `src/font.h`: panel (fb + rawmidi) access and the font.
 - `src/boot/check_menu.c`, `check-hs-os.sh`, `tests/check-menukey.sh`: checks.
 
