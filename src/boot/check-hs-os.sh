@@ -10,7 +10,7 @@ T=$(mktemp -d)
 A="$T/HS OS/autorun"                                # a mount point with a space, like the real card
 mkdir -p "$A/os/hs-os" "$T/bin" /tmp/hs-boot /run/hs-boot
 cp "$SRC/boot.sh" "$OUT/hsboot" /tmp/hs-boot/
-cp "$SRC/hs-os.sh" "$A/os/hs-os/start.sh"
+cp "$SRC/../../examples/entry-os.sh" "$A/os/hs-os/start.sh"
 printf "#!/bin/sh\nexit 0\n" > "$A/os/hs-os/hs-import"
 : > "$A/os/hs-os/hs-base.so"
 echo '{"name": "D.S.B", "version": "M0", "start": "start.sh"}' > "$A/os/hs-os/os.json"
@@ -42,12 +42,15 @@ want "$(boot 'exit 1')" "1 last=hs-os pending=hs-os crashes=2 "             # a 
 want "$(boot 'exit 0')" "1 last=stock pending= crashes=0 "                  # the default is now Stock
 rm -f "$A/hs-boot.state" "$T/pads"
 want "$(boot 'exit 0' 0000)" "1 last=hs-os pending=hs-os crashes=1 "         # other firmware: stock, OS never runs
-grep -q 'not the tested firmware' "$T/boot.log" && [ ! -e "$T/pads" ] || { echo "check-hs-os FAIL: firmware gate"; exit 1; }
+grep -q 'not a tested firmware' "$T/boot.log" && [ ! -e "$T/pads" ] || { echo "check-hs-os FAIL: firmware gate"; exit 1; }
+rm -f "$A/hs-boot.state" "$T/pads"
+want "$(boot 'exit 1' "0000 $FW 1111")" "1 last=hs-os pending=hs-os crashes=1 "   # several firmwares listed, ours among them: the OS runs
+[ -e "$T/pads" ] || { echo "check-hs-os FAIL: firmware list"; exit 1; }
 rm "$A/hs-boot.state"; pins; echo "# tampered" >> "$A/os/hs-os/start.sh"
 KEEP_PINS=1; want "$(boot 'exit 0')" "1 last=hs-os pending=hs-os crashes=1 " # a changed OS file: stock
 grep -q 'do not match their pins' "$T/boot.log" || { echo "check-hs-os FAIL: pin gate"; exit 1; }
 # power key (hsos exit 3): start.sh powers off and the shutdown kills boot.sh, so the session must be marked healthy first
-cp "$SRC/hs-os.sh" "$A/os/hs-os/start.sh"; KEEP_PINS=; rm -f "$A/hs-boot.state"
+cp "$SRC/../../examples/entry-os.sh" "$A/os/hs-os/start.sh"; KEEP_PINS=; rm -f "$A/hs-boot.state"
 printf '#!/bin/sh\n: > "%s/off"\n' "$T" > "$T/bin/poweroff"; printf '#!/bin/sh\n' > "$T/bin/sync"
 printf '#!/bin/sh\necho "$*" >> "%s/systemctl.log"\n[ "$1" = is-system-running ] && [ -e "%s/off" ] && echo stopping\nexit 0\n' "$T" "$T" > "$T/bin/systemctl"
 chmod 755 "$T/bin/poweroff" "$T/bin/sync" "$T/bin/systemctl"

@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Assemble the loader-only HS Boot card: a zip that holds the menu and nothing else.
+
+  tools/make_card.py [--layout 1.3|1.4]                      (uses the known stock hash for that layout)
+  tools/make_card.py --fw <sha256> [--fw <sha256> ...]        (add more tested firmwares)
+  tools/make_card.py --fw-from /path/to/'MPC Sample' ...      (hash read from a copy of the stock app)
+  tools/make_card.py --check-sign <folder>                    (verify an existing autorun.check)
+
+--bin holds the built hsboot and hs-menukey.so (aarch64). Output: out/card-<layout>/ and
+out/hs-boot-loader-<layout>.zip. Layout 1.3 puts everything in autorun/ (the zip is unzipped at the card
+root). Layout 1.4 puts autorun.sh at the card root with boot/ and os/ beside it. autorun.sh finds its own
+folder, so the same file works in both. The os/ folder starts empty: add OS folders to it.
+"""
+import argparse
+import hashlib
+import shutil
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SRC = ROOT / "src" / "boot"
+# autorun.check = sha256(autorun.json + autorun.sh + runner salt). Method and salt as published by
+# orrpunk-art/mpc-sample-root-ssh.
+FIRMWARE_SALT = b"f7bed1c9-7e90-4731-9194-c996666b4331"
+BOOT_FILES = ["boot/boot.sh", "boot/back.sh", "boot/hsboot", "boot/hs-menukey.so"]
+# sha256 of the stock app on the firmwares our own cards were built for
+KNOWN_FW = {"1.3": "b6584cba76e416e432ad202509099d34373dc2c3d6a8fb625f5678bf0193b508",
+            "1.4": "2271252ffded26830546d4ee1852e39a2c1f4c574a40c47fba10b5a397727ec2"}  # 1.4.0.7
+OS_README = """Put OS folders here: one folder per OS.
+- An OS release folder that has an autorun.sh (and optional autorun.json) works as it is.
+- A native entry has os.json {"name": "...", "version": "...", "start": "start.sh"} and a start.sh.
+Take a folder out to remove it. The menu always keeps Stock.
+"""
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def sign(folder: Path) -> str:
+    data = (folder / "autorun.json").read_bytes() + (folder / "autorun.sh").read_bytes() + FIRMWARE_SALT
+    return hashlib.sha256(data).hexdigest()
+
+
+def build(bindir: Path, fws: list[str], layout: str) -> Path:
+    for h in fws:
+        if len(h) != 64 or any(c not in "0123456789abcdef" for c in h):
+            raise SystemExit(f"not a sha256: {h}")
+    need = [bindir / "hsboot", bindir / "hs-menukey.so"]
+    miss = [p.name for p in need if not p.is_file()]
+    if miss:
+        raise SystemExit(f"{', '.join(miss)} missing in {bindir}: build them first (README)")
+    card = ROOT / "out" / f"card-{layout}"
+    shutil.rmtree(card, ignore_errors=True)
+    auto = card / "autorun" if layout == "1.3" else card
+    (auto / "boot").mkdir(parents=True)
+    (auto / "os").mkdir()
+    shutil.copy2(SRC / "autorun.json", auto)
+    for name in ("boot.sh", "back.sh"):
+        shutil.copy2(SRC / name, auto / "boot" / name)
+    shutil.copy2(bindir / "hsboot", auto / "boot" / "hsboot")
+    shutil.copy2(bindir / "hs-menukey.so", auto / "boot" / "hs-menukey.so")
+    shutil.copy2(ROOT / "NOTICE.txt", auto / "boot" / "NOTICE.txt")
+    shutil.copy2(ROOT / "LICENSE", auto / "boot" / "LICENSE.txt")
+    (auto / "os" / "README.txt").write_text(OS_README, encoding="ascii")
+    pins = "\n".join(f"{sha256(auto / p)}  {p}" for p in BOOT_FILES)
+    tpl = (SRC / "autorun.sh.in").read_text(encoding="ascii")
+    if tpl.count("@PINS@") != 1 or tpl.count("@FW@") != 1:
+        raise SystemExit("autorun.sh.in must hold @PINS@ and @FW@ once each")
+    text = "".join(l for l in tpl.replace("@PINS@", pins).replace("@FW@", " ".join(fws)).splitlines(True)
+                   if "ssh" not in l.lower())          # the public loader has no SSH
+    (auto / "autorun.sh").write_text(text, encoding="ascii")
+    (auto / "autorun.check").write_text(sign(auto), encoding="ascii")
+    zpath = ROOT / "out" / f"hs-boot-loader-{layout}.zip"
+    with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in sorted(card.rglob("*")):
+            z.write(p, p.relative_to(card).as_posix())
+    print(f"layout {layout}, firmware hashes: {len(fws)}\nautorun.check {sign(auto)}\n{zpath}")
+    return zpath
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--bin", type=Path, default=ROOT / "out", help="folder with hsboot and hs-menukey.so")
+    ap.add_argument("--fw", action="append", default=[], help="sha256 of a tested stock app (repeat per firmware)")
+    ap.add_argument("--fw-from", action="append", type=Path, default=[], metavar="FILE",
+                    help="a copy of the stock app ('MPC Sample'); its sha256 is used")
+    ap.add_argument("--layout", choices=["1.3", "1.4"], default="1.4")
+    ap.add_argument("--check-sign", type=Path, metavar="DIR", help="verify DIR/autorun.check and exit")
+    a = ap.parse_args()
+    if a.check_sign:
+        ok = (a.check_sign / "autorun.check").read_text().strip() == sign(a.check_sign)
+        print("autorun.check OK" if ok else "autorun.check MISMATCH")
+        return 0 if ok else 1
+    fws = [h.lower() for h in a.fw] + [sha256(p) for p in a.fw_from]
+    build(a.bin, list(dict.fromkeys([KNOWN_FW[a.layout], *fws])), a.layout)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

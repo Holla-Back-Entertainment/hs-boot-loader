@@ -1,7 +1,7 @@
 // Panel + screen helpers shared by hsos (M0 shell) and hsboot (boot menu).
 //   panel : "Control Surface" raw MIDI (pads 99/89 on ch 10, buttons 90/80 on ch 1,
 //           data encoder CC 100 relative, push = note 111).
-//   screen: /dev/fb0, 320x240 at 32 bpp, drawn into `screen` then copied with fb_flush().
+//   screen: 320x240 at 32 bpp, drawn into `screen` then copied with fb_flush(). /dev/fb0 (fw 1.3), else DRM (fw 1.4).
 #ifndef HS_HW_H
 #define HS_HW_H
 #include <errno.h>
@@ -17,6 +17,7 @@
 #include <unistd.h>
 #include <sound/asound.h>
 #include "font.h"
+#include "display/screen.h"
 
 #define HW_UNUSED __attribute__((unused))
 
@@ -81,8 +82,11 @@ extern uint32_t screen[240][320];
 static uint32_t screen[240][320] HW_UNUSED;
 #endif
 
+static struct screen drm_panel HW_UNUSED;                            // fw 1.4: no /dev/fb0; .ok = the DRM panel is in use
+
 static inline int fb_open(void) {
     int fd = open("/dev/fb0", O_RDWR);
+    if (fd < 0 && screen_open(&drm_panel) == 0) { fb = drm_panel.px; fbstride = drm_panel.stride; return 0; }
     if (fd < 0) { perror("fb0"); return -1; }
     struct fb_var_screeninfo v; struct fb_fix_screeninfo f;
     if (ioctl(fd, FBIOGET_VSCREENINFO, &v) || ioctl(fd, FBIOGET_FSCREENINFO, &f)) { perror("fb info"); close(fd); return -1; }
@@ -93,7 +97,15 @@ static inline int fb_open(void) {
     if (fb == MAP_FAILED) { perror("fb mmap"); fb = NULL; close(fd); return -1; }
     return 0;
 }
-static inline void fb_flush(void) { for (int y = 0; y < 240; y++) memcpy(fb + (size_t)y * fbstride, screen[y], 320 * 4); }
+static inline void fb_flush(void) {
+    if (drm_panel.ok && drm_panel.portrait) {                         // 240x320 panel: transpose
+        for (int x = 0; x < 320; x++) for (int y = 0; y < 240; y++) fb[(size_t)x * fbstride + y] = screen[y][x];
+    } else for (int y = 0; y < 240; y++) memcpy(fb + (size_t)y * fbstride, screen[y], 320 * 4);
+    if (drm_panel.ok) {
+        const int r[1][4] = {{0, 0, drm_panel.portrait ? 240 : 320, drm_panel.portrait ? 320 : 240}};
+        screen_flush(&drm_panel, r, 1);
+    }
+}
 static inline void fill(int x, int y, int w, int h, uint32_t c) {
     for (int j = y < 0 ? 0 : y; j < y + h && j < 240; j++) for (int i = x < 0 ? 0 : x; i < x + w && i < 320; i++) screen[j][i] = c;
 }

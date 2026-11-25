@@ -87,37 +87,37 @@ and gets a menu with Stock, and can add any OS later by dropping a folder in.
 
 ### Card layout (loader-only)
 
+| Firmware | Where the loader sits on the card |
+|---|---|
+| 1.3 | `autorun/` folder: `autorun/autorun.sh`, `autorun/boot/`, `autorun/os/` |
+| 1.4 | card root: `autorun.sh`, `boot/`, `os/` |
+
+Both hold `autorun.sh`, `autorun.json`, `autorun.check`, `boot/` (the two scripts, the two
+binaries, LICENSE and NOTICE) and an empty `os/`. In section A, `<card>/autorun/os/` is
+`<card>/os/` on 1.4. With `os/` empty the menu shows only Stock. Dropped-in folders need
+no re-signing.
+
+### Build the starter zip
+
+```sh
+sh build.sh check                       # aarch64 Linux: builds out/hsboot, out/hs-menukey.so, runs checks
+python3 tools/make_card.py --layout 1.3
+python3 tools/make_card.py --layout 1.4
 ```
-<card root>/
-  autorun.sh                  # the firmware runs this (fw 1.4: shared package root)
-  autorun/
-    autorun.sh   autorun.json # from src/boot/autorun.sh.in + autorun.json, PINS filled in
-    boot/  boot.sh  back.sh  hsboot  hs-menukey.so
-    os/                       # empty: users or OS authors add folders here
-    hs-boot.state             # created by the loader
-```
 
-With `os/` empty the menu shows only Stock. Everything else is added by copying a folder.
-Dropped-in folders need no re-signing.
+Output: `out/hs-boot-loader-<layout>.zip`. The builder includes the stock-app hash for
+1.3 and for 1.4.0.7. For another firmware add `--fw <sha256>` or `--fw-from <copy of the stock app>`
+(repeatable). Publish nothing for a firmware you have not run on hardware.
 
-Layout caveat: this is the fw 1.3 layout (an `autorun/` folder). On fw 1.4 our own card
-uses a root `autorun.sh` plus a package folder (`DSB-Performance/`) instead, and the
-card mounts at `/media/HS_OS`. This loader has not been re-laid-out for 1.4 in this repo
-(unverified): `DIR` in `autorun.sh` is the folder that holds `boot/` and `os/`, so point
-it there.
+### Firmware 1.4 notes (not yet run on hardware)
 
-### Build steps for the starter zip
-
-1. Cross-build `hsboot` and `hs-menukey.so` for aarch64 Linux (commands in the README).
-2. Compute `FW`: sha256 of `/usr/bin/MPC Sample` for each firmware you support
-   (read it from a real unit).
-3. Fill `autorun.sh.in`: `FW=` and `PINS=` (sha256 of `boot/boot.sh`, `boot/hsboot`,
-   `boot/back.sh`, `boot/hs-menukey.so`, one `sha256  path` per line). Save as `autorun.sh`.
-4. Zip the layout above. Test on hardware before publishing (see checks below).
-
-**Gap: the card builder is not in this repo.** The original `make_card.py` fills `@PINS@`
-and `FW` and signs the card. Until it is ported or rewritten (about 60 lines of
-Python: hash, substitute, zip), steps 3-4 are manual.
+- No `/dev/fb0`: the menu falls back to DRM (`src/display/`, taken from the D.S.B 1.4 display work).
+  When `hsboot` exits, the DRM picture goes with it, so the Loading screen may go dark
+  before the OS draws.
+- The session is started with `systemd-run` so it outlives the firmware's autorun service.
+- Entry OSes must themselves support 1.4. A 1.3-only OS will not work there.
+- If the firmware skips the autorun prompt (seen on our unit), nothing runs and stock stays up.
+  Reboot with the card in.
 
 ### User install (put this on the download page)
 
@@ -132,9 +132,8 @@ Python: hash, substitute, zip), steps 3-4 are manual.
 
 - **Safe by default:** if hashes do not match, the firmware is not the tested one, a
   start fails, or an OS starts no app, the loader starts stock again.
-- **Firmware gate:** it only runs on firmware whose stock-app hash is in `FW`. A new
-  Akai firmware needs a new starter release, else users just get stock. Unverified:
-  support for more than one hash needs `FW` to become a list (it is a single value now).
+- **Firmware gate:** an OS only starts on firmware whose stock-app hash is in `FW` (a
+  space-separated list). A new Akai firmware needs a new starter release, else users get stock.
 - **Boot time:** stock shows for about 9 s first; that is firmware and cannot be removed.
 - **Prompt:** the Developer Mode autorun prompt is Akai's. We cannot skip it.
 - **Networking:** OSes that stop the stock app also drop the USB network, so SSH
@@ -142,16 +141,15 @@ Python: hash, substitute, zip), steps 3-4 are manual.
 
 ### Legal and attribution
 
-- Ship `boot/NOTICE.txt` crediting SampleBoot (MIT), whose `autorun` entry behaviour
-  this follows. It is not in this repo yet.
+- The loader is MIT (`LICENSE`). Keep `NOTICE.txt` with it: it credits SampleBoot, the fonts and
+  the signing method. The builder puts both on the card.
 - Third-party OSes stay under their own licences. Do not bundle one without
   the author's permission.
-- Add a licence to this repo before anyone else redistributes it.
 - Avoid "MPC" and Akai marks in public product names.
 
 ## Checks before release
 
-- `check_menu.c`: parsing, entry list, crash fallback (host build, no hardware).
-- `tests/check-menukey.sh`: SHIFT+STOP shim (Linux only: `LD_PRELOAD`).
-- Hardware: cold boot, pick each entry, SHIFT+STOP back, pull card, a bad-pin card
-  falls back to stock.
+- `sh build.sh check`: menu parsing, DRM display (mocked), SHIFT+STOP shim, boot session
+  with firmware and pin gates. Linux only.
+- Hardware, per firmware: cold boot, menu visible, pick each entry, SHIFT+STOP back,
+  pull the card, a bad-pin card falls back to stock.

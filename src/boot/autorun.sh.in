@@ -8,7 +8,7 @@ DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 RUN=/tmp/hs-boot
 STATE=/run/hs-boot
 STOCK="/usr/bin/MPC Sample"
-FW=b6584cba76e416e432ad202509099d34373dc2c3d6a8fb625f5678bf0193b508
+FW="@FW@"                                       # tested stock-app sha256 hashes, space separated
 PINS="@PINS@"
 
 [ "$(id -u)" = 0 ] || exit 0
@@ -42,5 +42,10 @@ echo "$PINS" > "$RUN/pins"
 [ -n "$SSHPINS" ] && (cd "$DIR" && echo "$SSHPINS" | sha256sum -c >/dev/null 2>&1) &&
     { sh "$DIR/ssh/ssh-start.sh" > /dev/null 2>&1 & }
 
+# fw 1.4 (no /dev/fb0) runs this script inside a systemd service, which takes its children with it when it ends:
+# the session gets a unit of its own. KillMode=process so an OS left running by boot.sh survives boot.sh's exit.
+if [ ! -e /dev/fb0 ] && command -v systemd-run >/dev/null 2>&1 &&
+   systemd-run --quiet --unit=hs-boot -p KillMode=process /bin/sh -c 'exec sh "$1" "$2" "$3" >> "$4" 2>&1' hs-boot \
+       "$RUN/boot.sh" "$DIR" "$FW" "$STATE/boot.log"; then exit 0; fi
 setsid sh "$RUN/boot.sh" "$DIR" "$FW" < /dev/null >> "$STATE/boot.log" 2>&1 &
 exit 0

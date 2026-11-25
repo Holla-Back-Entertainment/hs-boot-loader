@@ -20,7 +20,7 @@
 # from its folder; when that returns, an app must be up within GRACE s, else stock starts and the start stays
 # counted as a crash. Its files carry no pins (they are the user's own copy of that OS's release).
 DIR="$1"
-FW="$2"                                         # sha256 of the stock app this card was tested on
+FW="$2"                                         # sha256 of each stock app this card was tested on (space separated)
 RUN=/tmp/hs-boot
 HSBOOT="$RUN/hsboot"
 STATE="$DIR/hs-boot.state"
@@ -114,7 +114,9 @@ while :; do
     [ "$ID" = stock ] && stock "chosen"
     # the "Loading" screen is up (hsboot drew it): check this OS behind it
     wait "$FWJOB" 2>/dev/null
-    [ -n "$FW" ] && [ "$(cat "$RUN/fw" 2>/dev/null)" = "$FW" ] || stock "stock app is not the tested firmware"
+    # FW = one or more tested stock-app sha256 hashes, space separated (one per supported firmware)
+    HAVE=$(cat "$RUN/fw" 2>/dev/null)
+    case " $FW " in *" $HAVE "*) [ -n "$HAVE" ] ;; *) false ;; esac || stock "stock app is not a tested firmware"
     if [ "$KIND" = autorun ]; then              # a third-party OS's own release: no pins (not ours to pin)
         "$HSBOOT" splash "$ID" "Loading" 2>/dev/null
         run_autorun "$OSDIR" "$START" && { "$HSBOOT" ok "$STATE" "$ID"; exit 0; }   # its app is up: not a crash

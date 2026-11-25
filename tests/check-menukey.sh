@@ -61,6 +61,6 @@ rm -f "$T/fired"; "$T/mk" 90317f90517f > "$T/panel"
 HSMK_DEV="$T/panel" HSMK_BACK="$T/none.sh" HSMK_HOLD_MS=200 LD_PRELOAD="$PWD/out/hs-menukey.so" "$T/app" "$T/panel" 3
 echo "ok   no back.sh: app ran normally"
 LD_PRELOAD="$PWD/out/hs-menukey.so" /bin/true && echo "ok   loads into an unrelated process"
-sh -n src/boot/back.sh && sh -n src/boot/boot.sh && sh -n src/boot/hs-fx.sh && echo "ok   script syntax"
+sh -n src/boot/back.sh && sh -n src/boot/boot.sh && echo "ok   script syntax"
 rm -rf "$T"
 exit $FAIL

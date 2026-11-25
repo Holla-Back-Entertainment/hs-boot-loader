@@ -50,23 +50,31 @@ panel's bytes pass through untouched.
 - `src/boot/hsboot.c`, `menu.c`, `menu.h`, `bootdraw.h`: the menu, splash screens and entry parsing.
 - `src/boot/hs-menukey.c`: the SHIFT+STOP shim.
 - `docs/IMPLEMENTING.md`: how to add an OS entry and how to ship a loader-only card.
-- `src/hw.h`, `src/font.h`: panel (fb + rawmidi) access and the font.
+- `src/hw.h`, `src/font.h`: panel (fb or DRM, plus rawmidi) access and the font.
+- `src/display/`: DRM display for firmware 1.4. `src/os/`: theme headers the screens draw with.
+- `build.sh`, `tools/make_card.py`: build, check and package the loader-only card.
 - `src/boot/check_menu.c`, `check-hs-os.sh`, `tests/check-menukey.sh`: checks.
 
-## Build (aarch64 Linux, native or cross)
+## Build
 
 ```sh
-gcc -O2 -Wall -Wextra -Werror -o out/hsboot src/boot/hsboot.c src/boot/menu.c
-gcc -O2 -Wall -Wextra -Werror -shared -fPIC -o out/hs-menukey.so src/boot/hs-menukey.c -ldl -lpthread
+sh build.sh check                       # aarch64 Linux (or CC=<cross gcc>, without `check`)
+python3 tools/make_card.py --layout 1.4
 ```
 
-## Status and gaps
+See `docs/IMPLEMENTING.md`.
 
-- Source is the boot code from the D.S.B Boot card, branch `feat/dsb-boot` (with the
-  SHIFT+STOP commit 3831616). It ran on hardware on 19 Nov 2026.
-- Not yet built or run from this standalone layout. `check-hs-os.sh` expects the
-  full card build (`../../out`) and needs adapting.
-- `boot.sh` can use `hsrecords` (a graphical picker) when a card ships it, and falls
-  back to `hsboot`'s text menu. `hsrecords` is not in this repo.
-- The splash screens carry Henry Skillz branding (`bootdraw.h`). Change it for your own build.
-- No licence yet. Do not redistribute until one is added.
+## Status
+
+- Source is the boot code from the D.S.B Boot card (`feat/dsb-boot`, commit 3831616), which ran
+  on firmware 1.3 hardware on 19 Nov 2026.
+- This standalone repo builds and passes its checks in a Debian bookworm aarch64 container.
+- **Not yet run on hardware from this repo**, on either firmware. The firmware 1.4 display path
+  and `systemd-run` start are new here.
+- `boot.sh` can use `hsrecords` (a graphical picker) when a card ships it; it is not in this repo,
+  so the menu is `hsboot`'s.
+- `back.sh` knows how to stop a few specific OSes (stock-app based, HS Tools, MPC Simple). An OS
+  with other processes should exit 102 itself, or add its process to `back.sh`.
+- The menu and splash screens carry Henry Skillz branding (`bootdraw.h`, `src/os/`).
+
+MIT licence: see `LICENSE` and `NOTICE.txt`.
