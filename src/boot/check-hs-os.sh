@@ -1,0 +1,63 @@
+#!/bin/sh
+# Dry run of the HS OS card's boot path, in the build container (build.sh): the real boot.sh,
+# hs-os.sh and hsboot (HSBOOT_HEADLESS picks the default), with a stand-in hsos and systemctl.
+# Checks: a clean exit (SHIFT+STOP, exit 102) returns to the menu, which then WAITS (HSBOOT_NOAUTO) and does not
+# start stock or count a crash; a crash starts stock and counts; two crashes in a row make Stock the default. Uses /tmp/hs-boot, /tmp/hs-os and /run/hs-boot: never run on the device.
+set -e
+SRC=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+OUT="$SRC/../../out"
+T=$(mktemp -d)
+A="$T/HS OS/autorun"                                # a mount point with a space, like the real card
+mkdir -p "$A/os/hs-os" "$T/bin" /tmp/hs-boot /run/hs-boot
+cp "$SRC/boot.sh" "$OUT/hsboot" /tmp/hs-boot/
+cp "$SRC/hs-os.sh" "$A/os/hs-os/start.sh"
+printf "#!/bin/sh\nexit 0\n" > "$A/os/hs-os/hs-import"
+: > "$A/os/hs-os/hs-base.so"
+echo '{"name": "D.S.B", "version": "M0", "start": "start.sh"}' > "$A/os/hs-os/os.json"
+printf '#!/bin/sh\necho "$*" >> "%s/systemctl.log"\n' "$T" > "$T/bin/systemctl"
+printf '#!/bin/sh\nexit 1\n' > "$T/bin/killall"
+chmod 755 "$T/bin/systemctl" "$T/bin/killall"
+echo stock-app > "$T/stock"; FW=$(sha256sum "$T/stock" | cut -d' ' -f1)
+pins() { (cd "$A" && sha256sum os/hs-os/os.json os/hs-os/start.sh os/hs-os/hsos os/hs-os/hs-import os/hs-os/hs-base.so) > /tmp/hs-boot/pins; }
+
+boot() {    # $1 = what the stand-in hsos does; prints "<starts of stock> <state file on one line>"
+    printf '#!/bin/sh\necho "$HSOS_ROOT/HS-OS/pads" > "%s/pads"\n%s\n' "$T" "$1" > "$A/os/hs-os/hsos"
+    : > "$T/systemctl.log"; [ -n "$KEEP_PINS" ] || pins
+    PATH="$T/bin:$PATH" HSBOOT_HEADLESS=1 HSBOOT_STOCK_BIN="$T/stock" sh /tmp/hs-boot/boot.sh "$A" "${2-$FW}" > "$T/boot.log" 2>&1
+    echo "$(grep -c '^start ac50.service' "$T/systemctl.log") $(tr '\n' ' ' < "$A/hs-boot.state")"
+}
+want() { [ "$1" = "$2" ] || { echo "check-hs-os FAIL: got '$1', want '$2'"; cat "$T/boot.log"; exit 1; }; }
+
+# the real hsboot behind a wrapper that logs whether boot.sh asked the menu to wait
+mv /tmp/hs-boot/hsboot /tmp/hs-boot/hsboot.real
+printf '#!/bin/sh\n[ "$1" = pick ] && echo "pick noauto=[$HSBOOT_NOAUTO]" >> "%s/picks"\nexec /tmp/hs-boot/hsboot.real "$@"\n' "$T" > /tmp/hs-boot/hsboot
+chmod 755 /tmp/hs-boot/hsboot
+# SHIFT+STOP (exit 0 -> 102): back to the menu (waiting), nothing counted, stock not started; then the run after it crashes
+want "$(boot 'if [ -e "'$T'/ran" ]; then kill -9 $$; fi; : > "'$T'/ran"; exit 0')" "1 last=hs-os pending=hs-os crashes=1 "
+want "$(tr '\n' ' ' < "$T/picks")" "pick noauto=[] pick noauto=[1] "          # first pick auto-starts, the one after SHIFT+STOP waits
+grep -q 'exited to the menu' "$T/boot.log" || { echo "check-hs-os FAIL: no menu return"; cat "$T/boot.log"; exit 1; }
+want "$(cat "$T/pads")" "$T/HS OS/HS-OS/pads"                               # pads folder on this card
+want "$(boot 'exit 1')" "1 last=hs-os pending=hs-os crashes=2 "             # a second crash in a row
+/tmp/hs-boot/hsboot list "$A" "$A/hs-boot.state" | grep -q '^\* stock' || { echo "check-hs-os FAIL: no fallback"; exit 1; }
+want "$(boot 'exit 0')" "1 last=stock pending= crashes=0 "                  # the default is now Stock
+rm -f "$A/hs-boot.state" "$T/pads"
+want "$(boot 'exit 0' 0000)" "1 last=hs-os pending=hs-os crashes=1 "         # other firmware: stock, OS never runs
+grep -q 'not the tested firmware' "$T/boot.log" && [ ! -e "$T/pads" ] || { echo "check-hs-os FAIL: firmware gate"; exit 1; }
+rm "$A/hs-boot.state"; pins; echo "# tampered" >> "$A/os/hs-os/start.sh"
+KEEP_PINS=1; want "$(boot 'exit 0')" "1 last=hs-os pending=hs-os crashes=1 " # a changed OS file: stock
+grep -q 'do not match their pins' "$T/boot.log" || { echo "check-hs-os FAIL: pin gate"; exit 1; }
+# power key (hsos exit 3): start.sh powers off and the shutdown kills boot.sh, so the session must be marked healthy first
+cp "$SRC/hs-os.sh" "$A/os/hs-os/start.sh"; KEEP_PINS=; rm -f "$A/hs-boot.state"
+printf '#!/bin/sh\n: > "%s/off"\n' "$T" > "$T/bin/poweroff"; printf '#!/bin/sh\n' > "$T/bin/sync"
+printf '#!/bin/sh\necho "$*" >> "%s/systemctl.log"\n[ "$1" = is-system-running ] && [ -e "%s/off" ] && echo stopping\nexit 0\n' "$T" "$T" > "$T/bin/systemctl"
+chmod 755 "$T/bin/poweroff" "$T/bin/sync" "$T/bin/systemctl"
+want "$(boot 'exit 3')" "0 last=hs-os pending= crashes=0 "
+# autorun.sh.in: stock is killed first, and a failed boot-file pin starts it again (never a dead screen)
+mkdir -p "$T/ar/boot"; echo x > "$T/ar/boot/boot.sh"; echo x > "$T/ar/boot/hsboot"
+sed 's#@PINS@#0000  boot/boot.sh\n0000  boot/hsboot#' "$SRC/autorun.sh.in" > "$T/ar/autorun.sh"
+printf '#!/bin/sh\necho 0\n' > "$T/bin/id"; chmod 755 "$T/bin/id"; rm -f /run/hs-boot/started
+: > "$T/systemctl.log"; PATH="$T/bin:$PATH" sh "$T/ar/autorun.sh"
+want "$(tr '\n' '|' < "$T/systemctl.log")" "kill -s KILL ac50.service|stop ac50.service|start ac50.service|"
+grep -q 'do not match their pins: stock restarted' /run/hs-boot/boot.log || { echo "check-hs-os FAIL: autorun pin restart"; exit 1; }
+rm -rf "$T" /tmp/hs-boot /tmp/hs-os /run/hs-boot
+echo "check-hs-os ok"

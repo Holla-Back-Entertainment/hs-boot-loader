@@ -1,0 +1,46 @@
+#!/bin/sh
+# HS Boot (HS Sample OS part 1). The firmware's script runner starts this as root when the card
+# mounts, and again whenever the stock app restarts. RAM-only: nothing on internal storage changes.
+# Stock is killed first (it is what ran us, so it always paints first; this keeps it on the glass as short as
+# possible). Any exit after that kill starts stock again, so a failed check never leaves a dead screen.
+# make_card.py fills in PINS (sha256 of our own boot files) and signs autorun.check.
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+RUN=/tmp/hs-boot
+STATE=/run/hs-boot
+STOCK="/usr/bin/MPC Sample"
+FW=b6584cba76e416e432ad202509099d34373dc2c3d6a8fb625f5678bf0193b508
+PINS="@PINS@"
+
+[ "$(id -u)" = 0 ] || exit 0
+[ -e "$STATE/started" ] && exit 0               # once per power-on (Stock restarts the runner)
+# ponytail: the stock app runs this card's autorun itself, so it is already up before we can stop it.
+# KILL skips its graceful-exit wait; stop is still needed because the unit has Restart=always (same order as Boot Thingy).
+systemctl kill -s KILL ac50.service 2>/dev/null; systemctl stop ac50.service 2>/dev/null
+stock() { echo "$*: stock restarted"; systemctl start ac50.service; exit 0; }
+mkdir -p "$STATE" || stock "no $STATE"
+: > "$STATE/started"
+exec >> "$STATE/boot.log" 2>&1
+echo "$(date '+%F %T') autorun from $DIR"
+
+# Fast path, so stock is on the glass as briefly as possible: only the small boot files are checked
+# here. boot.sh checks the stock firmware in the background while the menu is up, and each OS's own
+# pins only when that OS is picked (pins handed over in $RUN/pins).
+# D.S.B Boot cards also pin boot/hsrecords (the graphical menu): copied and checked with the other two.
+BOOTFILES="boot.sh hsboot"
+echo "$PINS" | grep -q '  boot/hsrecords$' && BOOTFILES="$BOOTFILES hsrecords"
+mkdir -p "$RUN" && (cd "$DIR/boot" && cp $BOOTFILES "$RUN/") && chmod 755 "$RUN/hsboot" || {
+    stock "copy to $RUN failed"; }
+[ -f "$RUN/hsrecords" ] && chmod 755 "$RUN/hsrecords"
+BOOTPINS=$(echo "$PINS" | grep -E '  boot/(boot\.sh|hsboot|hsrecords)$' | sed "s#  boot/#  $RUN/#")
+SSHPINS=$(echo "$PINS" | grep '  ssh/')
+if [ "$(echo "$BOOTPINS" | grep -c .)" != "$(echo $BOOTFILES | wc -w)" ] || ! echo "$BOOTPINS" | sha256sum -c >/dev/null 2>&1; then
+    stock "boot files do not match their pins"
+fi
+echo "$PINS" > "$RUN/pins"
+
+# Private builds only (make_card.py --ssh): root SSH, pinned above. Off the boot path.
+[ -n "$SSHPINS" ] && (cd "$DIR" && echo "$SSHPINS" | sha256sum -c >/dev/null 2>&1) &&
+    { sh "$DIR/ssh/ssh-start.sh" > /dev/null 2>&1 & }
+
+setsid sh "$RUN/boot.sh" "$DIR" "$FW" < /dev/null >> "$STATE/boot.log" 2>&1 &
+exit 0
