@@ -4,6 +4,21 @@ A boot menu for the Akai MPC Sample. It lives on the SD card, sits on top of the
 stock firmware and lets you pick which OS runs. Nothing on internal storage changes.
 This repo is only the loader. It holds no OS.
 
+## Screens
+
+Renders from this repo's own drawing code (`sh tools/render_menu.sh`, aarch64 Linux), shown at 2x.
+They use example entries. They are not photos or captures from a unit.
+
+| Stock only | Countdown to the last OS |
+|---|---|
+| ![Menu with only Stock listed](docs/screens/menu-stock-only.png) | ![Menu counting down to My OS](docs/screens/menu-countdown.png) |
+
+| Picking an entry | After two crashes |
+|---|---|
+| ![Menu with Second OS selected](docs/screens/menu-pick.png) | ![Menu defaulting to Stock after two crashes](docs/screens/menu-crash-fallback.png) |
+
+![Loading screen for My OS](docs/screens/splash-loading.png)
+
 ## How it runs
 
 1. The stock app (`ac50.service`) starts. Root is read-only, so nothing can run earlier.
@@ -53,6 +68,7 @@ panel's bytes pass through untouched.
 - `src/hw.h`, `src/font.h`: panel (fb or DRM, plus rawmidi) access and the font.
 - `src/display/`: DRM display for firmware 1.4. `src/os/`: theme headers the screens draw with.
 - `build.sh`, `tools/make_card.py`: build, check and package the loader-only card.
+- `tools/render_menu.c`, `render_menu.sh`: draw the screens in `docs/screens/`.
 - `src/boot/check_menu.c`, `check-hs-os.sh`, `tests/check-menukey.sh`: checks.
 
 ## Build
