@@ -93,4 +93,5 @@ See `docs/IMPLEMENTING.md`.
   with other processes should exit 102 itself, or add its process to `back.sh`.
 - The menu and splash screens carry Henry Skillz branding (`bootdraw.h`, `src/os/`).
 
-MIT licence: see `LICENSE` and `NOTICE.txt`.
+MIT licence for the code: see `LICENSE` and `NOTICE.txt`. The Henry Skillz, D.S.B and
+Drums Sample Bass names and artwork are reserved.
