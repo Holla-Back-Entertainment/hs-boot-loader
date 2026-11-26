@@ -109,7 +109,7 @@ Output: `out/hs-boot-loader-<layout>.zip`. The builder includes the stock-app ha
 1.3 and for 1.4.0.7. For another firmware add `--fw <sha256>` or `--fw-from <copy of the stock app>`
 (repeatable). Publish nothing for a firmware you have not run on hardware.
 
-### Firmware 1.4 notes (not yet run on hardware)
+### Firmware 1.4 notes (menu, test entry and Stock run on hardware 26 Nov 2026; see README)
 
 - No `/dev/fb0`: the menu falls back to DRM (`src/display/`, taken from the D.S.B 1.4 display work).
   When `hsboot` exits, the DRM picture goes with it, so the Loading screen may go dark
