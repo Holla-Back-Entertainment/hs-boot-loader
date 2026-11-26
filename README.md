@@ -93,7 +93,10 @@ See `docs/IMPLEMENTING.md`.
   layout plus one dummy test entry.
   - Passed: Akai's autorun prompt, the menu on screen (DRM path, `systemd-run` start), a native
     entry that ran and exited 102 back to the menu, and Stock.
-  - Open: the 5 s countdown did not run on the first boot. The cause is not established.
+  - The 5 s countdown did not run on the first boot. The menu now ignores zero encoder steps and
+    pad touches under velocity 12, and logs the message that stops the countdown. Retested the
+    same day with that change: the countdown timed out and started the test entry. The original
+    trigger was never logged, so the cause is likely, not proven.
   - Not tested: SHIFT+STOP, an unchanged OS release folder, the pin and crash fallbacks.
 - **Firmware 1.3 has not been run from this repo.**
 - `boot.sh` can use `hsrecords` (a graphical picker) when a card ships it; it is not in this repo,

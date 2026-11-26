@@ -302,3 +302,18 @@ int boot_default(const Entry *e, int n, const BootState *s, int *fallback) {
     int i = s->last[0] ? entry_find(e, n, s->last) : -1;
     return i < 0 ? 0 : i;
 }
+
+int menu_input(const unsigned char m[3], int n, int *sel) {
+    static const unsigned char pad[16] = {37, 36, 42, 82, 40, 38, 46, 44, 48, 47, 45, 43, 49, 55, 51, 53};  // pad 1 = bottom-left
+    int st = m[0] & 0xF0, ch = m[0] & 0x0F, on = st == 0x90 && m[2];
+    if (st == 0xB0 && ch == 0 && m[1] == 100) {                      // data encoder, relative
+        int d = m[2] < 64 ? m[2] : m[2] - 128;
+        if (!d || n < 1) return 0;
+        *sel = (*sel + (d > 0 ? 1 : -1) + n) % n;
+        return 1;
+    }
+    if (on && ch == 0 && m[1] == 111) return 2;                      // encoder push
+    if (on && ch == 9 && m[2] >= 12)
+        for (int p = 0; p < 16 && p < n; p++) if (pad[p] == m[1]) { *sel = p; return 1; }
+    return 0;
+}

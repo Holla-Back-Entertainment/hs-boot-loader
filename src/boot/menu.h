@@ -53,4 +53,8 @@ void state_ok(BootState *s, const char *id);             // it ran long enough: 
 
 // Entry to start after the timeout. *fallback = 1 when the last entry crashed twice in a row.
 int boot_default(const Entry *e, int n, const BootState *s, int *fallback);
+// One panel message (note or CC) on the menu. Returns 0 = ignore, 1 = the user moved (*sel updated, stop the
+// countdown), 2 = start *sel. A zero encoder step and a pad brush under velocity 12 are not the user.
+int menu_input(const unsigned char m[3], int n, int *sel);
+
 #endif

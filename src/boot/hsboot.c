@@ -21,9 +21,6 @@
 #include "menu.h"
 #include "bootdraw.h"
 
-#define PUSH_NOTE 111
-#define ENC_CC 100
-static const unsigned char PAD_NOTES[16] = {37, 36, 42, 82, 40, 38, 46, 44, 48, 47, 45, 43, 49, 55, 51, 53};  // pad 1 = bottom-left
 
 static volatile sig_atomic_t quit;
 static void on_sig(int s) { (void)s; quit = 1; }
@@ -70,16 +67,11 @@ static int pick(const char *autorun, const char *statef) {
         unsigned char b[256]; ssize_t r = read(panel, b, sizeof b);
         for (ssize_t i = 0; i < r && !chosen; i++) {
             if (!midi_feed(&in, b[i])) continue;
-            int st_ = in.m[0] & 0xF0, ch = in.m[0] & 0x0F, on = st_ == 0x90 && in.m[2];
-            if (st_ == 0xB0 && ch == 0 && in.m[1] == ENC_CC) {
-                int d = in.m[2] < 64 ? in.m[2] : in.m[2] - 128;
-                sel = (sel + (d > 0 ? 1 : d < 0 ? -1 : 0) + n) % n;
-                touched = 1;
-            } else if (on && ch == 0 && in.m[1] == PUSH_NOTE) {
-                chosen = 1;
-            } else if (on && ch == 9) {
-                for (int p = 0; p < 16; p++) if (PAD_NOTES[p] == in.m[1] && p < n) { sel = p; touched = 1; }
-            }
+            int h = menu_input(in.m, n, &sel);
+            if (h && !touched)                                       // say what stopped the countdown (boot.log)
+                fprintf(stderr, "hsboot: input %02X %02X %02X after %ld ms\n", in.m[0], in.m[1], in.m[2], now_ms() - t0);
+            if (h == 1) touched = 1;
+            else if (h == 2) chosen = 1;
         }
     }
     if (quit) { lights(1); return 2; }
