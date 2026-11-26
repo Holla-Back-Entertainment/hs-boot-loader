@@ -206,11 +206,26 @@ static void check_dsb_boot(const char *tmp) {
     CHECK(third >= 32);
 }
 
+static void check_input(void) {
+    int sel = 0;
+#define IN(a, b, c) menu_input((const unsigned char[3]){a, b, c}, 2, &sel)
+    CHECK(IN(0xB0, 100, 0) == 0 && sel == 0);            // a zero step is not a turn
+    CHECK(IN(0x99, 37, 11) == 0 && sel == 0);            // a pad brush is not a hit
+    CHECK(IN(0xB0, 16, 90) == 0);                        // knob position report
+    CHECK(IN(0xB0, 100, 1) == 1 && sel == 1);
+    CHECK(IN(0xB0, 100, 127) == 1 && sel == 0);
+    CHECK(IN(0x99, 36, 100) == 1 && sel == 1);           // pad 2
+    CHECK(IN(0x99, 42, 100) == 0 && sel == 1);           // pad 3: no third entry
+    CHECK(IN(0x90, 111, 0) == 0 && IN(0x90, 111, 127) == 2);
+#undef IN
+}
+
 int main(void) {
     const char *t = getenv("TMPDIR");
     char root[512]; snprintf(root, sizeof root, "%s/hsboot-check-XXXXXX", t && *t ? t : "/tmp");
     if (!mkdtemp(root)) { perror("mkdtemp"); return 1; }
     check_json();
+    check_input();
     check_entries(root);
     check_state(root);
     check_hs_os_card(root);
