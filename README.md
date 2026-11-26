@@ -7,7 +7,7 @@ This repo is only the loader. It holds no OS.
 ## Screens
 
 Renders from this repo's own drawing code (`sh tools/render_menu.sh`, aarch64 Linux), shown at 2x.
-They use example entries. They are not photos or captures from a unit.
+They use example entries. These renders are not captures from a unit.
 
 | Stock only | Countdown to the last OS |
 |---|---|
@@ -18,6 +18,10 @@ They use example entries. They are not photos or captures from a unit.
 | ![Menu with Second OS selected](docs/screens/menu-pick.png) | ![Menu defaulting to Stock after two crashes](docs/screens/menu-crash-fallback.png) |
 
 ![Loading screen for My OS](docs/screens/splash-loading.png)
+
+Screen capture from a firmware 1.4 Sample, 26 Nov 2026, with a dummy test entry:
+
+![HS Boot menu captured on a firmware 1.4 Sample](docs/screens/hardware-menu-fw14.png)
 
 ## How it runs
 
@@ -85,8 +89,13 @@ See `docs/IMPLEMENTING.md`.
 - Source is the boot code from the D.S.B Boot card (`feat/dsb-boot`, commit 3831616), which ran
   on firmware 1.3 hardware on 19 Nov 2026.
 - This standalone repo builds and passes its checks in a Debian bookworm aarch64 container.
-- **Not yet run on hardware from this repo**, on either firmware. The firmware 1.4 display path
-  and `systemd-run` start are new here.
+- **First hardware run: 26 Nov 2026, MPC Sample, firmware 1.4**, main at `2eab979`, 1.4 card
+  layout plus one dummy test entry.
+  - Passed: Akai's autorun prompt, the menu on screen (DRM path, `systemd-run` start), a native
+    entry that ran and exited 102 back to the menu, and Stock.
+  - Open: the 5 s countdown did not run on the first boot. The cause is not established.
+  - Not tested: SHIFT+STOP, an unchanged OS release folder, the pin and crash fallbacks.
+- **Firmware 1.3 has not been run from this repo.**
 - `boot.sh` can use `hsrecords` (a graphical picker) when a card ships it; it is not in this repo,
   so the menu is `hsboot`'s.
 - `back.sh` knows how to stop a few specific OSes (stock-app based, HS Tools, MPC Simple). An OS
