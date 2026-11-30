@@ -43,6 +43,12 @@ content folders their install guide calls for. The
 firmware requirements. [OS integration notes](docs/IMPLEMENTING.md) cover
 native entries and releases that need a different layout.
 
+
+On both firmware layouts, the picker opens before HS Boot hashes the stock
+firmware or stages the return-to-menu helper. Selecting an entry triggers
+the firmware check and any checksums supplied for that entry. Community OS
+releases run their own install or startup scripts after selection.
+
 ## Change an OS cover
 
 Use a **Records** or **SD Card** ZIP. Both themes use the same artwork.

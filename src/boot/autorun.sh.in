@@ -23,8 +23,8 @@ exec >> "$STATE/boot.log" 2>&1
 echo "$(date '+%F %T') autorun from $DIR"
 
 # Fast path, so stock is on the glass as briefly as possible: only the small boot files are checked
-# here. boot.sh checks the stock firmware in the background while the menu is up, and each OS's own
-# pins only when that OS is picked (pins handed over in $RUN/pins).
+# here. boot.sh checks the stock firmware and any entry pins when an OS is picked
+# (pins handed over in $RUN/pins).
 # D.S.B Boot cards also pin boot/hsrecords (the graphical menu): copied and checked with the other two.
 BOOTFILES="boot.sh hsboot"
 echo "$PINS" | grep -q '  boot/hsrecords$' && BOOTFILES="$BOOTFILES hsrecords"

@@ -82,22 +82,32 @@ run_autorun() {
 echo $$ > /run/hs-boot/pid
 printf '%s\n%s\n' "$DIR" "$FW" > /run/hs-boot/session    # for back.sh
 rm -f /run/hs-boot/back
-MENUKEY=                                        # SHIFT+STOP back to the menu, for OSes without their own way out
-P=$(grep -E '  boot/(back\.sh|hs-menukey\.so)$' "$RUN/pins" 2>/dev/null)
-if [ "$(echo "$P" | grep -c .)" = 2 ] && (cd "$DIR" && echo "$P" | sha256sum -c >/dev/null 2>&1) &&
-   cp "$DIR/boot/back.sh" "$DIR/boot/hs-menukey.so" "$RUN/" && chmod 644 "$RUN/hs-menukey.so" &&
-   (cd "$RUN" && echo "$P" | sed "s#  boot/#  #" | sha256sum -c >/dev/null 2>&1); then
-    MENUKEY="$RUN/hs-menukey.so"
-else
-    log "no SHIFT+STOP menu key (back.sh / hs-menukey.so missing or not matching their pins)"
-fi
-# Stock off the glass first, then everything slow happens behind the HS screens.
-systemctl stop ac50.service 2>/dev/null         # returns once the app has exited
-killall -9 -q "MPC Sample" 2>/dev/null          # anything the stop left behind
-# ponytail: firmware check runs beside the menu (the whole binary, ~seconds on this CPU); read after a pick
-( sha256sum "$STOCK" 2>/dev/null | cut -d' ' -f1 > "$RUN/fw" ) &
-FWJOB=$!
+MENUKEY=
+FW_OK=
+prepare_menukey() {
+    [ -z "$MENUKEY" ] || return 0
+    P=$(grep -E '  boot/(back\.sh|hs-menukey\.so)$' "$RUN/pins" 2>/dev/null)
+    if [ "$(printf '%s\n' "$P" | grep -c .)" = 2 ] &&
+       cp "$DIR/boot/back.sh" "$DIR/boot/hs-menukey.so" "$RUN/" &&
+       chmod 644 "$RUN/hs-menukey.so" &&
+       (cd "$RUN" && printf '%s\n' "$P" | sed 's#  boot/#  #' | sha256sum -c >/dev/null 2>&1); then
+        MENUKEY="$RUN/hs-menukey.so"
+    else
+        log "no SHIFT+STOP menu key (back.sh / hs-menukey.so missing or not matching their pins)"
+    fi
+}
 
+check_firmware() {
+    [ -z "$FW_OK" ] || return 0
+    HAVE=$(sha256sum "$STOCK" 2>/dev/null)
+    HAVE=${HAVE%% *}
+    [ -n "$HAVE" ] || stock "firmware hash unavailable"
+    case " $FW " in *" $HAVE "*) FW_OK=1 ;; *) stock "stock app is not a tested firmware" ;; esac
+}
+
+# Open the picker without staging entry helpers or hashing the stock binary.
+systemctl stop ac50.service 2>/dev/null
+killall -9 -q "MPC Sample" 2>/dev/null
 BACK=${HSBOOT_BACK:-}                           # 1 = the menu is back after a deliberate exit: wait for a pick
 while :; do
     # ponytail: tmpfs log, emptied past 256 KB (appended to, so truncating in place is safe)
@@ -111,9 +121,7 @@ while :; do
     { IFS= read -r ID; IFS= read -r START; IFS= read -r OSDIR; IFS= read -r KIND; } < "$RUN/choice"
     [ -n "$ID" ] || stock "no choice"
     if [ "$ID" = sd-access ]; then
-        wait "$FWJOB" 2>/dev/null
-        HAVE=$(cat "$RUN/fw" 2>/dev/null)
-        case " $FW " in *" $HAVE "*) [ -n "$HAVE" ] || stock "firmware hash unavailable" ;; *) stock "stock app is not a tested firmware" ;; esac
+        check_firmware
         P=$(grep '  boot/sd-access\.sh$' "$RUN/pins" 2>/dev/null)
         if [ -n "$P" ] && cp "$START" "$RUN/sd-access.sh" &&
            (cd "$RUN" && printf '%s\n' "$P" | sed 's#  boot/#  #' | sha256sum -c >/dev/null 2>&1); then
@@ -131,19 +139,18 @@ while :; do
     fi
     "$HSBOOT" started "$STATE" "$ID" || log "boot state not saved"
     [ "$ID" = stock ] && stock "chosen"
-    # the "Loading" screen is up (hsboot drew it): check this OS behind it
-    wait "$FWJOB" 2>/dev/null
-    # FW = one or more tested stock-app sha256 hashes, space separated (one per supported firmware)
-    HAVE=$(cat "$RUN/fw" 2>/dev/null)
-    case " $FW " in *" $HAVE "*) [ -n "$HAVE" ] ;; *) false ;; esac || stock "stock app is not a tested firmware"
+    # The picker has put up the launch screen. Verify only the chosen entry.
+    check_firmware
     if [ "$KIND" = autorun ]; then              # a third-party OS's own release: no pins (not ours to pin)
         "$HSBOOT" splash "$ID" "Loading" 2>/dev/null
+        prepare_menukey
         run_autorun "$OSDIR" "$START" && { "$HSBOOT" ok "$STATE" "$ID"; exit 0; }   # its app is up: not a crash
         stock "$ID started no app"
     fi
     P=$(awk -v a="  os/$ID/" -v b="  boot/$ID.sh" 'index($0, a) || substr($0, length($0) - length(b) + 1) == b' "$RUN/pins")
     [ -z "$P" ] || (cd "$DIR" && echo "$P" | sha256sum -c >/dev/null 2>&1) || stock "$ID files do not match their pins"
 
+    prepare_menukey
     log "-> $ID ($START)"
     ( sleep "$HEALTHY" && "$HSBOOT" ok "$STATE" "$ID" && log "$ID ran ${HEALTHY}s: healthy" ) &
     TIMER=$!

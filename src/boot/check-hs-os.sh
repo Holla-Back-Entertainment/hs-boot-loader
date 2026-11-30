@@ -18,7 +18,18 @@ printf '#!/bin/sh\necho "$*" >> "%s/systemctl.log"\n' "$T" > "$T/bin/systemctl"
 printf '#!/bin/sh\nexit 1\n' > "$T/bin/killall"
 chmod 755 "$T/bin/systemctl" "$T/bin/killall"
 echo stock-app > "$T/stock"; FW=$(sha256sum "$T/stock" | cut -d' ' -f1)
-pins() { (cd "$A" && sha256sum os/hs-os/os.json os/hs-os/start.sh os/hs-os/hsos os/hs-os/hs-import os/hs-os/hs-base.so) > /tmp/hs-boot/pins; }
+mkdir -p "$A/boot"
+cp "$SRC/back.sh" "$OUT/hs-menukey.so" "$A/boot/"
+CHECKSUM=$(command -v sha256sum)
+cat > "$T/bin/sha256sum" <<EOF
+#!/bin/sh
+if [ "\$1" = "$T/stock" ]; then
+    echo hash-stock >> "$T/order"
+fi
+exec "$CHECKSUM" "\$@"
+EOF
+chmod 755 "$T/bin/sha256sum"
+pins() { (cd "$A" && sha256sum boot/back.sh boot/hs-menukey.so os/hs-os/os.json os/hs-os/start.sh os/hs-os/hsos os/hs-os/hs-import os/hs-os/hs-base.so) > /tmp/hs-boot/pins; }
 
 boot() {    # $1 = what the stand-in hsos does; prints "<starts of stock> <state file on one line>"
     printf '#!/bin/sh\necho "$HSOS_ROOT/HS-OS/pads" > "%s/pads"\n%s\n' "$T" "$1" > "$A/os/hs-os/hsos"
@@ -30,12 +41,24 @@ want() { [ "$1" = "$2" ] || { echo "check-hs-os FAIL: got '$1', want '$2'"; cat 
 
 # the real hsboot behind a wrapper that logs whether boot.sh asked the menu to wait
 mv /tmp/hs-boot/hsboot /tmp/hs-boot/hsboot.real
-printf '#!/bin/sh\n[ "$1" = pick ] && echo "pick noauto=[$HSBOOT_NOAUTO]" >> "%s/picks"\nexec /tmp/hs-boot/hsboot.real "$@"\n' "$T" > /tmp/hs-boot/hsboot
+cat > /tmp/hs-boot/hsboot <<EOF
+#!/bin/sh
+if [ "\$1" = pick ]; then
+    echo "pick noauto=[\$HSBOOT_NOAUTO]" >> "$T/picks"
+    [ -e "$T/order" ] || {
+        test ! -e /tmp/hs-boot/hs-menukey.so || exit 1
+        echo pick > "$T/order"
+    }
+fi
+exec /tmp/hs-boot/hsboot.real "\$@"
+EOF
 chmod 755 /tmp/hs-boot/hsboot
 # SHIFT+STOP (exit 0 -> 102): back to the menu (waiting), nothing counted, stock not started; then the run after it crashes
 want "$(boot 'if [ -e "'$T'/ran" ]; then kill -9 $$; fi; : > "'$T'/ran"; exit 0')" "1 last=hs-os pending=hs-os crashes=1 "
 want "$(tr '\n' ' ' < "$T/picks")" "pick noauto=[] pick noauto=[1] "          # first pick auto-starts, the one after SHIFT+STOP waits
 grep -q 'exited to the menu' "$T/boot.log" || { echo "check-hs-os FAIL: no menu return"; cat "$T/boot.log"; exit 1; }
+want "$(tr '\n' ' ' < "$T/order")" "pick hash-stock "
+test -f /tmp/hs-boot/hs-menukey.so
 want "$(cat "$T/pads")" "$T/HS OS/HS-OS/pads"                               # pads folder on this card
 want "$(boot 'exit 1')" "1 last=hs-os pending=hs-os crashes=2 "             # a second crash in a row
 /tmp/hs-boot/hsboot list "$A" "$A/hs-boot.state" | grep -q '^\* stock' || { echo "check-hs-os FAIL: no fallback"; exit 1; }
