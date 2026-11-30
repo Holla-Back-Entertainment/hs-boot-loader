@@ -11,19 +11,38 @@ if [ "${1:-}" = --prefetch-dsb ]; then
     . "$run/stage-files.sh" || exit 1
     read -r started rest < /proc/uptime
     printf 'timing D.S.B prefetch started at %s s uptime\n' "$started"
-    stage_selected_os "$card/DSB-Performance" "$run" dsb-os "$card" || exit 1
+    payload="$card/DSB-Performance"
+    studio="$run/os/dsb-os"
+    instrument_pid=
+    # The catalogue needs Python and two modules. Verify those first so the
+    # catalogue scan can overlap the rest of the package copy.
+    os_files "$run/files.sha256" dsb-os | awk '
+        $2 == "os/dsb-os/studio.py" || $2 == "os/dsb-os/instrument_catalog.py" ||
+        index($2, "os/dsb-os/python/bin/") == 1 || index($2, "os/dsb-os/python/lib/") == 1 {
+            print
+        }
+    ' > "$run/prefetch-python.sha256"
+    if copy_stage "$payload" "$run" "$run/prefetch-python.sha256" &&
+        chmod 700 "$studio/python/bin/"*; then
+        (
+            PYTHONHOME="$studio/python" "$studio/python/bin/ld-linux-aarch64.so.1" \
+                --library-path "$studio/python/lib" "$studio/python/bin/python3.11" -sSB \
+                "$studio/studio.py" --prefetch-instruments "$card" "$run/prefetch-instrument-card" \
+                > "$run/prefetch-instruments.json.new" || exit 1
+            mv "$run/prefetch-instruments.json.new" "$run/prefetch-instruments.json" || exit 1
+            read -r instruments_ready rest < /proc/uptime
+            printf 'timing D.S.B instrument prefetch ready at %s s uptime\n' "$instruments_ready"
+        ) &
+        instrument_pid=$!
+    fi
+    if ! stage_selected_os "$payload" "$run" dsb-os "$card"; then
+        : > "$run/prefetch-package-failed"
+        exit 1
+    fi
     read -r finished rest < /proc/uptime
     printf 'timing D.S.B prefetch verified at %s s uptime\n' "$finished"
     : > "$run/prefetch-package-ready"
-    [ ! -f "$run/prefetch-selected" ] || exit 0
-    studio="$run/os/dsb-os"
-    PYTHONHOME="$studio/python" "$studio/python/bin/ld-linux-aarch64.so.1" \
-        --library-path "$studio/python/lib" "$studio/python/bin/python3.11" -sSB \
-        "$studio/studio.py" --prefetch-instruments "$card" "$run/prefetch-instrument-card" \
-        > "$run/prefetch-instruments.json.new" || exit 0
-    mv "$run/prefetch-instruments.json.new" "$run/prefetch-instruments.json" || exit 0
-    read -r instruments_ready rest < /proc/uptime
-    printf 'timing D.S.B instrument prefetch ready at %s s uptime\n' "$instruments_ready"
+    if [ -n "$instrument_pid" ]; then wait "$instrument_pid" || :; fi
     exit 0
 fi
 run=$1
@@ -109,13 +128,12 @@ while :; do
     prefetched=0
     if [ "$id" = dsb-os ] && [ -n "$prefetch_pid" ]; then
         : > "$run/prefetch-selected"
-        if [ -f "$run/prefetch-package-ready" ]; then
-            stop_prefetch
-            prefetched=1
-        else
-            if wait "$prefetch_pid"; then prefetched=1; fi
-            prefetch_pid=
-        fi
+        while [ ! -f "$run/prefetch-package-ready" ] &&
+              [ ! -f "$run/prefetch-package-failed" ] && kill -0 "$prefetch_pid" 2>/dev/null; do
+            sleep .02
+        done
+        if [ -f "$run/prefetch-package-ready" ]; then prefetched=1; fi
+        stop_prefetch
     fi
     if [ "$prefetched" = 0 ] && ! stage_selected_os "$payload" "$run" "$id" "$card"; then
         "$menu/boot/hsboot" splash "" "OS verification failed" || :
