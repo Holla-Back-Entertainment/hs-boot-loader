@@ -84,11 +84,16 @@ export HSOS_FX="$run/hs-pro-fx-ladspa.so" HS25_FX="$run/os/hs25/hs-pro-fx-ladspa
 unset HSBOOT_QOL_INFO
 export HSBOOT_NOAUTO=1
 export HSOS_ROOT="$card" HS25_ROOT="$card" HSOS_USB_CH=2 HS25_REMOTE_MIRROR=1
-# Warm the last-used Pro package while the first picker is already visible.
-# This only reads the SD card and uses the same manifest as foreground staging.
-if [ "$(cat "$state" 2>/dev/null)" = "last=dsb-os" ] && command -v setsid >/dev/null; then
-    setsid /bin/sh "$0" --prefetch-dsb "$run" "$card" &
-    prefetch_pid=$!
+# Warm Pro on a fresh install or when it was the last selection. Only begin
+# once the picker has displayed its first frame.
+last_choice=$(cat "$state" 2>/dev/null || :)
+if [ -f "$menu/os/dsb-os/os.json" ] && command -v setsid >/dev/null; then
+    case "$last_choice" in
+        ''|last=dsb-os)
+            setsid /bin/sh "$0" --prefetch-dsb "$run" "$card" &
+            prefetch_pid=$!
+            ;;
+    esac
 fi
 while :; do
     choice=$("$menu/hsrecords" pick "$menu" "$state")
