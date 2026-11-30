@@ -493,6 +493,8 @@ static int pick(void) {
     if (off) { fprintf(stderr, "hsrecords: power off\n"); return 3; }
     if (quit) return 2;
     render(sel, 0, 1); fb_flush();
+    if (!strcmp(ent[sel].id, "dsb-os") && screen_keep_frame(&drm_panel) == 0)
+        fprintf(stderr, "hsrecords: retained the D.S.B Pro startup frame\n");
     choice();
     fprintf(stderr, "hsrecords: chose %s (theme %s)\n", ent[sel].id, THEME_KEY[theme]);
     return 0;

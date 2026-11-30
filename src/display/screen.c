@@ -126,6 +126,20 @@ void screen_flush(struct screen *s, const int rects[][4], int n) {
     drm_call(s->fd, DRM_IOCTL_MODE_DIRTYFB, &dirty, "dirtyfb");
 }
 
+int screen_keep_frame(struct screen *s) {
+    if (!s->ok) return 1;
+    struct drm_mode_closefb keep = {.fb_id = s->fb_id};
+    if (drm_call(s->fd, DRM_IOCTL_MODE_CLOSEFB, &keep, "keep startup frame") < 0) return -1;
+    // The plane owns the framebuffer until another mode or frame replaces it.
+    // Screen close would clear the pixels, so release the resources directly.
+    munmap(s->px, s->bytes);
+    close(s->fd);
+    s->px = NULL;
+    s->fd = -1;
+    s->ok = 0;
+    return 0;
+}
+
 void screen_close(struct screen *s) {
     if (s->ok && s->px) {
         memset(s->px, 0, s->bytes);

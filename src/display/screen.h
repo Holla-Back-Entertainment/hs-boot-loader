@@ -16,3 +16,6 @@ int screen_open(struct screen *s); // 0 on success. On failure s->px stays NULL.
 // One DIRTYFB for every rect. rects are x0,y0,x1,y1 with x1,y1 exclusive.
 void screen_flush(struct screen *s, const int rects[][4], int n);
 void screen_close(struct screen *s);
+
+// Release the open file without removing the active scanout.
+int screen_keep_frame(struct screen *s);

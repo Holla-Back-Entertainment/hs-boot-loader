@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-static int portrait, dirty;
+static int portrait, dirty, kept;
 int __real_open(const char *,int,...);
 int __wrap_open(const char *path,int flags,...) {
     if (strcmp(path,"/dev/dri/card1")) {errno=ENOENT;return -1;}
@@ -38,6 +38,9 @@ int __wrap_ioctl(int fd,unsigned long op,...) {
     } else if(op==DRM_IOCTL_MODE_ADDFB2) ((struct drm_mode_fb_cmd2*)arg)->fb_id=32;
     else if(op==DRM_IOCTL_MODE_SETCRTC) assert(((struct drm_mode_crtc*)arg)->crtc_id==31);
     else if(op==DRM_IOCTL_MODE_DIRTYFB) dirty++;
+    else if(op==DRM_IOCTL_MODE_CLOSEFB) {
+        struct drm_mode_closefb *request=arg;assert(request->fb_id==32 && !request->pad);kept++;
+    }
     else assert(op==DRM_IOCTL_MODE_MAP_DUMB);
     return 0;
 }
@@ -46,5 +49,11 @@ int main(void) {
         struct screen s;assert(screen_open(&s)==0);assert(s.portrait==portrait);
         assert(s.stride==(portrait?240:320));screen_close(&s);
     }
-    assert(dirty==2);return 0;
+    assert(dirty==2);
+    struct screen s;
+    assert(screen_open(&s)==0);
+    assert(screen_keep_frame(&s)==0);
+    assert(!s.ok && s.fd==-1 && s.px==NULL);
+    assert(kept==1 && dirty==2);
+    return 0;
 }
