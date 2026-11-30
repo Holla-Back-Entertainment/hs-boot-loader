@@ -4,6 +4,74 @@ A boot menu for the Akai MPC Sample. It lives on the SD card, sits on top of the
 stock firmware and lets you pick which OS runs. Nothing on internal storage changes.
 This repo is only the loader. It holds no OS.
 
+## Set up your SD card
+
+1. Check the stock firmware version in your Sample’s settings. Pick **one ZIP**
+   from [GitHub Releases](https://github.com/Holla-Back-Entertainment/hs-boot-loader/releases).
+2. Back up your card and use a spare exFAT card for your first test. Extract the
+   ZIP **to the card root**, keeping the files and folders shown below in place.
+3. Eject the card on your computer, insert it into the Sample, and power on.
+   On **1.4**, enable Developer Mode in **Settings → Dev Enhancements (Beta)**
+   and accept Akai’s prompt to run the autorun script. On **1.3.0.12**, the
+   firmware runs the loader from the `autorun/` folder.
+4. Turn the encoder or tap a pad to choose an entry, then push the encoder to
+   boot it. In Records or SD Card, hold **SHIFT** and turn the encoder to switch
+   between those themes.
+
+| Stock firmware | Files at the card root | Where added OS entries go |
+|---|---|---|
+| **1.3.0.12** | `autorun/` and its contents | `autorun/os/<entry>/` |
+| **1.4.0.7 or 1.4.0.8** | `autorun.sh`, `boot/`, `os/`, and the other extracted files | `os/<entry>/` |
+
+The ZIP contains the loader and its artwork. To add an OS, get the release
+from its creator, check its stock-firmware requirements, and put a copy of its
+inner `autorun` folder in the OS directory above. Give that copy a unique name
+such as `melodee`, and keep the creator's files together. Preserve any separate
+content folders their install guide calls for. The
+[community catalogue](docs/COMMUNITY-OS.md) links to OS downloads and known
+firmware requirements. [OS integration notes](docs/IMPLEMENTING.md) cover
+native entries and releases that need a different layout.
+
+## Change an OS cover
+
+Use a **Records** or **SD Card** ZIP. Both themes use the same artwork.
+
+1. Make a square PNG, ideally **128 × 128 px**. Transparency is supported.
+   Keep important details near the centre so they read clearly on the screen.
+2. Open the OS entry folder from the table above. Add your PNG as
+   **`dsb-cover.png`** beside its launch files. For example, Melodee on 1.4
+   uses `os/melodee/dsb-cover.png`.
+3. If the entry already contains `dsb-record.png`, back it up and move it out
+   of the entry first. A valid `dsb-record.png` takes priority. For a prepared
+   record label, use a square PNG and keep its art inside the centre circle.
+4. Eject the card and reopen the boot menu. To restore the bundled artwork,
+   remove your custom cover and put back any original art you moved.
+
+To change an image supplied by HS Boot, replace the matching PNG in
+`boot/art/` on 1.4 or `autorun/boot/art/` on 1.3. The
+[cover catalogue](docs/COMMUNITY-OS.md) lists the filenames. For example,
+`stock.png` changes Stock and `dsb.png` changes the default D.S.B cover.
+An OS entry can still supply its own cover. Cover changes only require editing
+the PNG files. Keep the launcher files intact.
+
+## Official D.S.B edition
+
+Look for **`records-official`** or **`sdcard-official`** in
+[GitHub Releases](https://github.com/Holla-Back-Entertainment/hs-boot-loader/releases).
+Choose 1.3 or 1.4 to match your stock firmware. These ZIPs use the official
+flat D.S.B wordmark as the default D.S.B cover and include the supplied neon
+red emblem as an alternate. They also include creator artwork for all 21
+projects in the catalogue, using logos, boot screens, or creator-published
+screenshots. The standard Records and SD Card ZIPs use the illustrated covers.
+See the [Official edition artwork credits](src/records/official/CREDITS.md).
+
+To switch to neon, copy `boot/art/official/dsb-neon.png` to
+`boot/art/dsb.png`, replacing that file. Copy `dsb-flat.png` from the same
+`official` folder to switch back. On 1.3, these paths are inside `autorun/`.
+These files are covers for D.S.B entries you add to the loader.
+
+![Official edition artwork](docs/screens/official-covers.png)
+
 ## Screens
 
 Renders from this repo's own drawing code (`sh tools/render_menu.sh`, aarch64 Linux), shown at 2x.
@@ -48,8 +116,8 @@ two themes on the device. The ZIPs contain the loader and artwork.
    the "run autorun script?" prompt). `src/boot/autorun.sh.in` is the template.
 3. `autorun.sh` checks only `boot.sh` and `hsboot` against pinned sha256 hashes, then
    starts `boot.sh` in its own session.
-4. `boot.sh` copies the boot files to `/tmp/hs-boot` (the card is noexec), stops the
-   stock app, and runs `hsboot pick`: the menu, drawn straight to the panel.
+4. The launcher stages the executable boot files in RAM. The session runs
+   `hsboot pick` or `hsrecords pick` to draw the menu on the panel.
 5. On a pick, `hsboot splash` shows a Loading screen while `boot.sh` checks that
    entry's own pins, then runs its start script in the foreground.
 6. When the start script exits, the menu comes back.
@@ -125,8 +193,7 @@ See `docs/IMPLEMENTING.md`.
   1.3 packages are developer previews and still need a physical-device pass.
 - Classic and Carousel loaded on firmware 1.4.0.8 and returned to Stock automatically after two test-entry failures.
 - On firmware 1.4.0.8 the integrated D.S.B menu shared its SD card with a Mac, accepted a Mac eject, remounted the card and displayed the picker again. The test used scripted selection and confirmation.
-- `boot.sh` can use `hsrecords` (a graphical picker) when a card ships it; it is not in this repo,
-  so the menu is `hsboot`'s.
+- The Records and SD Card ZIPs include the `hsrecords` graphical picker. Classic and Carousel use `hsboot`.
 - `back.sh` knows how to stop a few specific OSes (stock-app based, HS Tools, MPC Simple). An OS
   with other processes should exit 102 itself, or add its process to `back.sh`.
 - The menu and splash screens carry Henry Skillz branding (`bootdraw.h`, `src/os/`).

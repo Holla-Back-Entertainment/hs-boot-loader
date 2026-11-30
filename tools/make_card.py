@@ -2,6 +2,7 @@
 """Assemble the loader-only HS Boot card: a zip that holds the menu and nothing else.
 
   tools/make_card.py [--layout 1.3|1.4]                      (uses the known stock hash for that layout)
+  tools/make_card.py --theme records --branding official     (use the official D.S.B cover)
   tools/make_card.py --fw <sha256> [--fw <sha256> ...]        (add more tested firmwares)
   tools/make_card.py --fw-from /path/to/'MPC Sample' ...      (hash read from a copy of the stock app)
   tools/make_card.py --check-sign <folder>                    (verify an existing autorun.check)
@@ -43,7 +44,7 @@ def sign(folder: Path) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def build(bindir: Path, fws: list[str], layout: str, theme: str) -> Path:
+def build(bindir: Path, fws: list[str], layout: str, theme: str, branding: str = "community") -> Path:
     for h in fws:
         if len(h) != 64 or any(c not in "0123456789abcdef" for c in h):
             raise SystemExit(f"not a sha256: {h}")
@@ -54,6 +55,8 @@ def build(bindir: Path, fws: list[str], layout: str, theme: str) -> Path:
     if miss:
         raise SystemExit(f"{', '.join(miss)} missing in {bindir}: build them first (README)")
     suffix = layout if theme == "classic" else f"{layout}-{theme}"
+    if branding == "official":
+        suffix += "-official"
     card = ROOT / "out" / f"card-{suffix}"
     shutil.rmtree(card, ignore_errors=True)
     auto = card / "autorun" if layout == "1.3" else card
@@ -61,12 +64,30 @@ def build(bindir: Path, fws: list[str], layout: str, theme: str) -> Path:
     (auto / "os").mkdir()
     if theme in {"records", "sdcard"}:
         shutil.copy2(bindir / "hsrecords", auto / "boot" / "hsrecords")
-        shutil.copytree(ROOT / "src" / "records" / "art", auto / "boot" / "art")
+        art = auto / "boot" / "art"
+        shutil.copytree(ROOT / "src" / "records" / "art", art)
+        if branding == "official":
+            official = ROOT / "src" / "records" / "official"
+            alternatives = art / "official"
+            alternatives.mkdir()
+            for cover in official.glob("*.png"):
+                if cover.name in {"dsb-flat.png", "dsb-neon.png"}:
+                    shutil.copy2(cover, alternatives)
+                else:
+                    shutil.copy2(cover, art)
+            shutil.copy2(official / "dsb-flat.png", art / "dsb.png")
+            shutil.copy2(official / "CREDITS.md", art / "OFFICIAL-CREDITS.md")
         catalogue = (ROOT / "docs" / "COMMUNITY-OS.md").read_text(encoding="utf-8")
         catalogue = catalogue.replace("screens/community-covers.png", "art/community-covers.png")
         catalogue = catalogue.replace("../src/records/art/PHOTO-CREDITS.txt", "art/PHOTO-CREDITS.txt")
+        if branding == "official":
+            catalogue = catalogue.replace("../src/records/official/CREDITS.md", "art/OFFICIAL-CREDITS.md")
+        else:
+            official_credits = "https://github.com/Holla-Back-Entertainment/hs-boot-loader/blob/main/src/records/official/CREDITS.md"
+            catalogue = catalogue.replace("../src/records/official/CREDITS.md", official_credits)
         (auto / "boot" / "COMMUNITY-OS.md").write_text(catalogue, encoding="utf-8")
-        shutil.copy2(ROOT / "docs" / "screens" / "community-covers.png", auto / "boot" / "art")
+        sheet = "official-covers.png" if branding == "official" else "community-covers.png"
+        shutil.copy2(ROOT / "docs" / "screens" / sheet, art / "community-covers.png")
         header = ROOT / "src" / "records" / "vendor" / "stb" / "stb_image.h"
         license_text = header.read_text().split("ALTERNATIVE A - MIT License", 1)[1].split("*/", 1)[0]
         (auto / "boot" / "STB-LICENSE.txt").write_text(
@@ -114,14 +135,17 @@ def main() -> int:
                     help="a copy of the stock app ('MPC Sample'); its sha256 is used")
     ap.add_argument("--layout", choices=["1.3", "1.4"], default="1.4")
     ap.add_argument("--theme", choices=["classic", "carousel", "records", "sdcard"], default="classic")
+    ap.add_argument("--branding", choices=["community", "official"], default="community")
     ap.add_argument("--check-sign", type=Path, metavar="DIR", help="verify DIR/autorun.check and exit")
     a = ap.parse_args()
     if a.check_sign:
         ok = (a.check_sign / "autorun.check").read_text().strip() == sign(a.check_sign)
         print("autorun.check OK" if ok else "autorun.check MISMATCH")
         return 0 if ok else 1
+    if a.branding == "official" and a.theme not in {"records", "sdcard"}:
+        ap.error("--branding official requires --theme records or --theme sdcard")
     fws = [h.lower() for h in a.fw] + [sha256(p) for p in a.fw_from]
-    build(a.bin, list(dict.fromkeys([KNOWN_FW[a.layout], *fws])), a.layout, a.theme)
+    build(a.bin, list(dict.fromkeys([KNOWN_FW[a.layout], *fws])), a.layout, a.theme, a.branding)
     return 0
 
 

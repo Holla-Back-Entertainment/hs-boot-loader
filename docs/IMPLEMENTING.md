@@ -97,6 +97,10 @@ binaries, LICENSE and NOTICE) and an empty `os/`. In section A, `<card>/autorun/
 `<card>/os/` on 1.4. With `os/` empty the menu defaults to Stock. The 1.4 layout also offers SD Card Access. Dropped-in folders need
 no re-signing.
 
+For download, setup and PNG placement instructions, see
+[Set up your SD card](../README.md#set-up-your-sd-card) and
+[Change an OS cover](../README.md#change-an-os-cover).
+
 ### Build the starter zip
 
 ```sh
@@ -118,6 +122,10 @@ Records and SD Card add `boot/hsrecords`, credited classic MPC covers in
 `boot/art/`, and a default theme in `dsb-boot.conf`. Both builds support
 SHIFT + encoder turn to switch themes. An entry can also supply its own
 `dsb-record.png` or `dsb-cover.png` in its OS folder.
+
+Add `--branding official` to a Records or SD Card build to produce an
+`-official.zip` using the official D.S.B wordmark and alternate neon emblem.
+For example, `python3 tools/make_card.py --layout 1.3 --theme records --branding official`.
 
 The builder includes the stock-app hash for
 1.3 and for 1.4.0.7. For another firmware add `--fw <sha256>` or `--fw-from <copy of the stock app>`
