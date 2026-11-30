@@ -286,7 +286,37 @@ static double wrap(double v) { while (v > n / 2.) v -= n; while (v < -n / 2.) v 
 static char note_[40]; static long note_until;
 static int asking;                                                   // the power key was pressed: "Power off?" is up
 
+static void draw_dsb_loading(void) {
+    char path[800];
+    unsigned char png[32768];
+    int w, h, channels;
+    th_reset();
+    fill(0, 0, SCR_W, SCR_H, 0x121212);
+    unsigned char *logo = NULL;
+    int len = snprintf(path, sizeof path, "%s/boot/art/dsb-loading.png", art_root);
+    FILE *f = len > 0 && (size_t)len < sizeof path ? fopen(path, "rb") : NULL;
+    if (f) {
+        size_t n = fread(png, 1, sizeof png, f);
+        fclose(f);
+        if (n < sizeof png && stbi_info_from_memory(png, (int)n, &w, &h, &channels) && w == 248 && h == 75)
+            logo = stbi_load_from_memory(png, (int)n, &w, &h, &channels, 3);
+    }
+    if (logo) {
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            const unsigned char *p = logo + 3 * (y * w + x);
+            screen[59 + y][(SCR_W - w) / 2 + x] = (uint32_t)p[0] << 16 | (uint32_t)p[1] << 8 | p[2];
+        }
+        stbi_image_free(logo);
+    } else C(FM, 0, 92, SCR_W, "D.S.B PRO", IVORY);
+    C(FM, 0, 163, SCR_W, "LOADING IN PROGRESS", IVORY);
+    C(FS, 0, 189, SCR_W, "PLEASE WAIT - NO INPUT NEEDED", GREY);
+}
+
 static void render(double pos, int countdown, int loading) {
+    if (loading && !strcmp(ent[sel].id, "dsb-os")) {
+        draw_dsb_loading();
+        return;
+    }
     static int vinyl_ready;
     if (theme == TH_RECORDS && !vinyl_ready) {
         make_vinyl();
@@ -321,12 +351,6 @@ static void render(double pos, int countdown, int loading) {
         return;
     }
     C(FM, 8, 182, 304, ent[sel].name, IVORY);
-    if (loading && !strcmp(ent[sel].id, "dsb-os")) {
-        C(FS, 8, 199, 304, "LOADING D.S.B PRO", IVORY);
-        R(4, 225, 312, 1, RED);
-        C(FS, 8, 228, 304, "PLEASE WAIT - NO INPUT NEEDED", IVORY);
-        return;
-    }
     if (loading) C(FS, 8, 199, 304, "STARTING...", RED);
     else if (note_[0] && now_ms() < note_until) C(FS, 8, 199, 304, note_, RED);
     else if (fallback && !strcmp(ent[sel].id, ID_STOCK)) C(FS, 8, 199, 304, "Last OS crashed twice: Stock", AMBER);
@@ -557,7 +581,7 @@ int main(int argc, char **argv) {
         sel = i;
         if (argc == a + 2) { theme = -1; for (int k = 0; k < TH_N; k++) if (!strcmp(argv[a + 1], THEME_KEY[k])) theme = k; if (theme < 0) return 2; }
         asking = getenv("HSRECORDS_ASK") != NULL;                        // preview the power question (checks)
-        render(sel, 5, 0);
+        render(sel, 5, getenv("HSRECORDS_LOADING") != NULL);
         if (th_faults) { fprintf(stderr, "hsrecords: %d layout faults\n", th_faults); return 4; }
         if (!show) return ppm(argv[4]);
         if (fb_open() < 0) return 2;
