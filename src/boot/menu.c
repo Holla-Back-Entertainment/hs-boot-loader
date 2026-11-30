@@ -211,7 +211,7 @@ static int builtin(const char *autorun_dir, Entry *e, const char *id, const char
 // a folder name that can be an id: fits, no control bytes (it is written to the state file, one per line)
 static int good_folder(const char *s) {
     if (!s[0] || s[0] == '.' || strlen(s) >= sizeof ((Entry *)0)->id) return 0;
-    if (!strcmp(s, ID_HSAKAI) || !strcmp(s, ID_HSFX) || !strcmp(s, ID_STOCK)) return 0;
+    if (!strcmp(s, ID_HSAKAI) || !strcmp(s, ID_HSFX) || !strcmp(s, ID_SD_ACCESS) || !strcmp(s, ID_STOCK)) return 0;
     for (; *s; s++) if ((unsigned char)*s < 0x20 || *s == 0x7F || *s == '=') return 0;
     return 1;
 }
@@ -246,6 +246,7 @@ int entries_load(const char *autorun_dir, Entry *e, int max) {
         } else fprintf(stderr, "hsboot: %s: menu full\n", names[i]);
         free(names[i]);
     }
+    if (n < max - 1) n += builtin(autorun_dir, &e[n], ID_SD_ACCESS, "SD Card Access");
     builtin(autorun_dir, &e[n++], ID_STOCK, "Stock");
     return n;
 }
@@ -300,7 +301,8 @@ int boot_default(const Entry *e, int n, const BootState *s, int *fallback) {
     *fallback = 0;
     if (s->pending[0] && s->crashes >= 2) { *fallback = 1; int i = entry_find(e, n, ID_STOCK); return i < 0 ? n - 1 : i; }
     int i = s->last[0] ? entry_find(e, n, s->last) : -1;
-    return i < 0 ? 0 : i;
+    if (i < 0) i = 0;
+    return !strcmp(e[i].id, ID_SD_ACCESS) ? n - 1 : i;
 }
 
 int menu_input(const unsigned char m[3], int n, int *sel) {

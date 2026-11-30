@@ -43,28 +43,54 @@ def sign(folder: Path) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def build(bindir: Path, fws: list[str], layout: str) -> Path:
+def build(bindir: Path, fws: list[str], layout: str, theme: str) -> Path:
     for h in fws:
         if len(h) != 64 or any(c not in "0123456789abcdef" for c in h):
             raise SystemExit(f"not a sha256: {h}")
     need = [bindir / "hsboot", bindir / "hs-menukey.so"]
+    if theme in {"records", "sdcard"}:
+        need.append(bindir / "hsrecords")
     miss = [p.name for p in need if not p.is_file()]
     if miss:
         raise SystemExit(f"{', '.join(miss)} missing in {bindir}: build them first (README)")
-    card = ROOT / "out" / f"card-{layout}"
+    suffix = layout if theme == "classic" else f"{layout}-{theme}"
+    card = ROOT / "out" / f"card-{suffix}"
     shutil.rmtree(card, ignore_errors=True)
     auto = card / "autorun" if layout == "1.3" else card
     (auto / "boot").mkdir(parents=True)
     (auto / "os").mkdir()
+    if theme in {"records", "sdcard"}:
+        shutil.copy2(bindir / "hsrecords", auto / "boot" / "hsrecords")
+        shutil.copytree(ROOT / "src" / "records" / "art", auto / "boot" / "art")
+        catalogue = (ROOT / "docs" / "COMMUNITY-OS.md").read_text(encoding="utf-8")
+        catalogue = catalogue.replace("screens/community-covers.png", "art/community-covers.png")
+        catalogue = catalogue.replace("../src/records/art/PHOTO-CREDITS.txt", "art/PHOTO-CREDITS.txt")
+        (auto / "boot" / "COMMUNITY-OS.md").write_text(catalogue, encoding="utf-8")
+        shutil.copy2(ROOT / "docs" / "screens" / "community-covers.png", auto / "boot" / "art")
+        header = ROOT / "src" / "records" / "vendor" / "stb" / "stb_image.h"
+        license_text = header.read_text().split("ALTERNATIVE A - MIT License", 1)[1].split("*/", 1)[0]
+        (auto / "boot" / "STB-LICENSE.txt").write_text(
+            "ALTERNATIVE A - MIT License" + license_text, encoding="utf-8"
+        )
+        (auto / "dsb-boot.conf").write_text(f"THEME={theme}\n", encoding="ascii")
+    if theme == "carousel":
+        (auto / "boot" / "carousel").touch()
     shutil.copy2(SRC / "autorun.json", auto)
     for name in ("boot.sh", "back.sh"):
         shutil.copy2(SRC / name, auto / "boot" / name)
+    if layout == "1.4":
+        shutil.copy2(SRC / "sd-access.sh", auto / "boot" / "sd-access.sh")
     shutil.copy2(bindir / "hsboot", auto / "boot" / "hsboot")
     shutil.copy2(bindir / "hs-menukey.so", auto / "boot" / "hs-menukey.so")
     shutil.copy2(ROOT / "NOTICE.txt", auto / "boot" / "NOTICE.txt")
     shutil.copy2(ROOT / "LICENSE", auto / "boot" / "LICENSE.txt")
     (auto / "os" / "README.txt").write_text(OS_README, encoding="ascii")
-    pins = "\n".join(f"{sha256(auto / p)}  {p}" for p in BOOT_FILES)
+    files = [*BOOT_FILES]
+    if theme in {"records", "sdcard"}:
+        files.append("boot/hsrecords")
+    if layout == "1.4":
+        files.append("boot/sd-access.sh")
+    pins = "\n".join(f"{sha256(auto / p)}  {p}" for p in files)
     tpl = (SRC / "autorun.sh.in").read_text(encoding="ascii")
     if tpl.count("@PINS@") != 1 or tpl.count("@FW@") != 1:
         raise SystemExit("autorun.sh.in must hold @PINS@ and @FW@ once each")
@@ -72,7 +98,7 @@ def build(bindir: Path, fws: list[str], layout: str) -> Path:
                    if "ssh" not in l.lower())          # the public loader has no SSH
     (auto / "autorun.sh").write_text(text, encoding="ascii")
     (auto / "autorun.check").write_text(sign(auto), encoding="ascii")
-    zpath = ROOT / "out" / f"hs-boot-loader-{layout}.zip"
+    zpath = ROOT / "out" / f"hs-boot-loader-{suffix}.zip"
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
         for p in sorted(card.rglob("*")):
             z.write(p, p.relative_to(card).as_posix())
@@ -87,6 +113,7 @@ def main() -> int:
     ap.add_argument("--fw-from", action="append", type=Path, default=[], metavar="FILE",
                     help="a copy of the stock app ('MPC Sample'); its sha256 is used")
     ap.add_argument("--layout", choices=["1.3", "1.4"], default="1.4")
+    ap.add_argument("--theme", choices=["classic", "carousel", "records", "sdcard"], default="classic")
     ap.add_argument("--check-sign", type=Path, metavar="DIR", help="verify DIR/autorun.check and exit")
     a = ap.parse_args()
     if a.check_sign:
@@ -94,7 +121,7 @@ def main() -> int:
         print("autorun.check OK" if ok else "autorun.check MISMATCH")
         return 0 if ok else 1
     fws = [h.lower() for h in a.fw] + [sha256(p) for p in a.fw_from]
-    build(a.bin, list(dict.fromkeys([KNOWN_FW[a.layout], *fws])), a.layout)
+    build(a.bin, list(dict.fromkeys([KNOWN_FW[a.layout], *fws])), a.layout, a.theme)
     return 0
 
 

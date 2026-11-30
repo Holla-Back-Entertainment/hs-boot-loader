@@ -6,7 +6,55 @@
 #include "../os/dsb_logo.h"
 #include "menu.h"
 
-static void boot_draw(const Entry *ent, int n, int sel, int fallback, int countdown, int starting) {
+// Project the two faces onto the panel. The visible width follows a turn
+// around the vertical axis, with a shaded edge to give each object depth.
+static void boot_media(int cx, int phase, int card, int selected) {
+    static const int width[] = {32, 31, 28, 23, 16, 8, 2, 8, 16, 23, 28, 31};
+    int half = width[phase % 12];
+    int reverse = phase >= 6 && phase < 18;
+    uint32_t accent = selected ? CO_ACCENT : CO_INK3;
+    for (int y = -32; y <= 32; y++) {
+        for (int x = -half; x <= half; x++) {
+            int u = x * 32 / half;
+            if (reverse) u = -u;
+            int radius = u * u + y * y;
+            uint32_t color = CO_SURF;
+            if (card) {
+                if (u < -26 || u > 26 || y < -29 || y > 29 || (u > 14 && y < u - 43)) continue;
+                if (u == -26 || u == 26 || y == 29) color = CO_LINE;
+                else if (reverse && y < -12 && u >= -18 && u < 20 && (u + 18) % 7 < 4) color = accent;
+                else if (!reverse && y >= -7 && y <= 20 && u > -20 && u < 20) color = accent;
+            } else {
+                if (radius > 1024) continue;
+                if (radius <= 6) color = CO_BG;
+                else if (radius < 126) color = accent;
+                else if ((radius / 40) % 3 == 0 || radius > 930) color = CO_LINE;
+            }
+            R(cx + x, 99 + y, 1, 1, color);
+        }
+    }
+}
+
+enum { CAROUSEL_STEPS = 8, CAROUSEL_SPACING = 106 };
+
+static void boot_carousel(const Entry *ent, int n, int sel, int phase, int slide) {
+    for (int offset = -2; offset <= 2; offset++) {
+        int item = (sel + offset + n * 2) % n;
+        if (n == 1 && offset != 0) continue;
+        if (n == 2 && offset != 0 && offset != (slide < 0 ? -1 : 1)) continue;
+        int x = SCR_W / 2 + offset * CAROUSEL_SPACING + slide;
+        if (x < -32 || x > SCR_W + 32) continue;
+        int sd_access = !strcmp(ent[item].id, ID_SD_ACCESS);
+        int angle = sd_access ? 0 : offset == 0 ? phase : 4;
+        boot_media(x, angle, sd_access || item % 2, offset == 0);
+    }
+    C(FM, 32, 145, 256, ent[sel].name, CO_INK);
+    C(FS, 32, 165, 256, ent[sel].version, CO_INK3);
+    for (int i = 0; i < n; i++)
+        R((SCR_W - 8 * n) / 2 + i * 8, 181, 4, 2, i == sel ? CO_ACCENT : CO_LINE);
+}
+
+static void boot_draw(const Entry *ent, int n, int sel, int fallback, int countdown, int starting, int phase, int slide) {
     char l[64];
     th_reset();
     fill(0, 0, SCR_W, SCR_H, CO_BG);
@@ -17,7 +65,8 @@ static void boot_draw(const Entry *ent, int n, int sel, int fallback, int countd
     enum { ROWS = 10 };                                              // rows on one screen; a longer list scrolls with the selection
     int first = n <= ROWS || sel < ROWS / 2 ? 0 : sel - ROWS / 2;
     if (n > ROWS && first > n - ROWS) first = n - ROWS;
-    for (int i = first; i < n && i < first + ROWS; i++) {
+    if (phase >= 0) boot_carousel(ent, n, sel, phase, slide);
+    else for (int i = first; i < n && i < first + ROWS; i++) {
         int y = 25 + (i - first) * 16, on = i == sel;
         row(4, y, 312, 16, on);
         snprintf(l, sizeof l, "%d", i + 1);

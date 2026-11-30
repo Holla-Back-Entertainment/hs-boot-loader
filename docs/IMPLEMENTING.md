@@ -94,7 +94,7 @@ and gets a menu with Stock, and can add any OS later by dropping a folder in.
 
 Both hold `autorun.sh`, `autorun.json`, `autorun.check`, `boot/` (the two scripts, the two
 binaries, LICENSE and NOTICE) and an empty `os/`. In section A, `<card>/autorun/os/` is
-`<card>/os/` on 1.4. With `os/` empty the menu shows only Stock. Dropped-in folders need
+`<card>/os/` on 1.4. With `os/` empty the menu defaults to Stock. The 1.4 layout also offers SD Card Access. Dropped-in folders need
 no re-signing.
 
 ### Build the starter zip
@@ -103,9 +103,23 @@ no re-signing.
 sh build.sh check                       # aarch64 Linux: builds out/hsboot, out/hs-menukey.so, runs checks
 python3 tools/make_card.py --layout 1.3
 python3 tools/make_card.py --layout 1.4
+python3 tools/make_card.py --layout 1.4 --theme carousel
+python3 tools/make_card.py --layout 1.4 --theme records
+python3 tools/make_card.py --layout 1.4 --theme sdcard
 ```
 
-Output: `out/hs-boot-loader-<layout>.zip`. The builder includes the stock-app hash for
+The classic build produces `out/hs-boot-loader-<layout>.zip`. The carousel build
+adds `-carousel` to the filename and includes an empty `boot/carousel` marker.
+Choose one ZIP. With the Sample powered off, add or remove that marker inside
+the loader's `boot/` directory to switch themes on your next boot. Use a spare SD
+card for the loader-only ZIP if your current card already has an autorun launcher.
+
+Records and SD Card add `boot/hsrecords`, credited classic MPC covers in
+`boot/art/`, and a default theme in `dsb-boot.conf`. Both builds support
+SHIFT + encoder turn to switch themes. An entry can also supply its own
+`dsb-record.png` or `dsb-cover.png` in its OS folder.
+
+The builder includes the stock-app hash for
 1.3 and for 1.4.0.7. For another firmware add `--fw <sha256>` or `--fw-from <copy of the stock app>`
 (repeatable). Publish nothing for a firmware you have not run on hardware.
 
@@ -118,6 +132,15 @@ Output: `out/hs-boot-loader-<layout>.zip`. The builder includes the stock-app ha
 - Entry OSes must themselves support 1.4. A 1.3-only OS will not work there.
 - If the firmware skips the autorun prompt (seen on our unit), nothing runs and stock stays up.
   Reboot with the card in.
+
+### SD Card Access (1.4)
+
+Select **SD Card Access** and push the encoder to confirm the USB handoff.
+The loader unmounts the card before presenting it to the computer as USB storage.
+Eject the drive on your computer when finished. The loader takes the card back
+and returns to the menu. USB MIDI and networking pause during the transfer.
+The loader requires the stock USB gadget scheme and a removable SD card it can
+unmount. The USB eject and return path was checked on firmware 1.4.0.8 with the integrated D.S.B menu and a Mac.
 
 ### User install (put this on the download page)
 

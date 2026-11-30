@@ -28,11 +28,6 @@ static void on_sig(int s) { (void)s; quit = 1; }
 static Entry ent[MAX_ENTRIES];
 static int n, sel, fallback;
 
-static void draw(int countdown, int starting) {
-    boot_draw(ent, n, sel, fallback, countdown, starting);
-    fb_flush();
-}
-
 static void lights(int off) {
     for (int p = 0; p < 16; p++) {
         if (off || p >= n) pad_colour(p, 0, 0, 0);
@@ -57,17 +52,42 @@ static int pick(const char *autorun, const char *statef) {
     long timeout_ms = (t ? atol(t) : 5) * 1000, t0 = now_ms();
     const char *na = getenv("HSBOOT_NOAUTO");
     int touched = na && na[0], chosen = 0, shown = -1, lit = -1;
+    char theme[sizeof ent[0].dir + 24];
+    int len = snprintf(theme, sizeof theme, "%s/boot/carousel", autorun);
+    int carousel = len >= 0 && (size_t)len < sizeof theme && access(theme, F_OK) == 0;
+    int frame = -1, previous_slide = 0, slide_direction = 0;
+    long slide_start = t0;
     MidiIn in = {0};
     while (!quit && !chosen) {
         int cd = touched ? 0 : (int)((timeout_ms - (now_ms() - t0) + 999) / 1000);
         if (!touched && cd <= 0) { chosen = 1; break; }
-        if (cd != shown || sel != lit) { draw(cd, 0); if (sel != lit) lights(0); shown = cd; lit = sel; }
+        long now = now_ms();
+        int phase = carousel ? (int)(((now - t0) / 85) % 24) : -1;
+        long step = (now - slide_start) / 24;
+        int slide = step < CAROUSEL_STEPS
+            ? (int)(slide_direction * CAROUSEL_SPACING * (CAROUSEL_STEPS - step) / CAROUSEL_STEPS)
+            : 0;
+        if (cd != shown || sel != lit || phase != frame || slide != previous_slide) {
+            boot_draw(ent, n, sel, fallback, cd, 0, phase, slide);
+            fb_flush();
+            if (sel != lit) lights(0);
+            shown = cd;
+            lit = sel;
+            frame = phase;
+            previous_slide = slide;
+        }
         struct pollfd q = {panel, POLLIN, 0};
-        if (poll(&q, 1, 100) <= 0) continue;
+        if (poll(&q, 1, carousel ? 24 : 100) <= 0) continue;
         unsigned char b[256]; ssize_t r = read(panel, b, sizeof b);
         for (ssize_t i = 0; i < r && !chosen; i++) {
             if (!midi_feed(&in, b[i])) continue;
+            int before = sel;
             int h = menu_input(in.m, n, &sel);
+            if (carousel && sel != before) {
+                if (in.m[0] == 0xB0) slide_direction = in.m[2] < 64 ? 1 : -1;
+                else slide_direction = sel > before ? 1 : -1;
+                slide_start = now_ms();
+            }
             if (h && !touched)                                       // say what stopped the countdown (boot.log)
                 fprintf(stderr, "hsboot: input %02X %02X %02X after %ld ms\n", in.m[0], in.m[1], in.m[2], now_ms() - t0);
             if (h == 1) touched = 1;
@@ -81,6 +101,54 @@ static int pick(const char *autorun, const char *statef) {
     printf("%s\n%s\n%s\n%s\n", ent[sel].id, ent[sel].start, ent[sel].dir, kind_name(ent[sel].kind));
     fprintf(stderr, "hsboot: chose %s%s\n", ent[sel].id, touched ? "" : " (timeout)");
     return 0;
+}
+
+static int file_text(const char *path, char *text, size_t size) {
+    FILE *file = fopen(path, "r");
+    if (!file) return 0;
+    int ok = fgets(text, size, file) != NULL;
+    if (!ok) text[0] = 0;
+    fclose(file);
+    return 1;
+}
+
+static int sd_access(int confirm, const char *lun, const char *udc) {
+    signal(SIGINT, on_sig); signal(SIGTERM, on_sig);
+    if (confirm) panel = open_card("Control Surface");
+    if ((confirm && panel < 0) || fb_open() < 0) return 2;
+    th_reset();
+    fill(0, 0, SCR_W, SCR_H, CO_BG);
+    C(FM, 0, 70, SCR_W, "SD Card Access", CO_ACCENT);
+    C(FM, 0, 112, SCR_W, confirm ? "Connect your computer by USB" : "Eject the card on your computer", CO_INK);
+    C(FS, 0, 148, SCR_W, confirm ? "PUSH to share   TURN to cancel" : "Menu returns after eject or USB disconnect", CO_INK2);
+    fb_flush();
+    if (confirm) {
+        panel_init();
+        MidiIn midi = {0};
+        int selected = 0;
+        while (!quit) {
+            struct pollfd input = {panel, POLLIN, 0};
+            if (poll(&input, 1, 100) <= 0) continue;
+            unsigned char b[64];
+            ssize_t count = read(panel, b, sizeof b);
+            for (ssize_t i = 0; i < count; i++) {
+                if (!midi_feed(&midi, b[i])) continue;
+                int action = menu_input(midi.m, 1, &selected);
+                if (action) return action == 2 ? 0 : 1;
+            }
+        }
+        return 1;
+    }
+    int connected = 0;
+    while (!quit) {
+        char state[32], disk[80];
+        if (!file_text(lun, disk, sizeof disk) || !disk[0] || disk[0] == '\n') return 0;
+        if (!file_text(udc, state, sizeof state)) return 2;
+        if (!strcmp(state, "configured\n")) connected = 1;
+        else if (connected && !strcmp(state, "not attached\n")) return 0;
+        poll(NULL, 0, 250);
+    }
+    return 2;
 }
 
 static int list(const char *autorun, const char *statef) {
@@ -153,6 +221,10 @@ static int surface_busy(void) {
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "surface-busy")) return surface_busy();
     if (argc == 4 && !strcmp(argv[1], "splash")) return splash(argv[2], argv[3]);
+    if (argc == 3 && !strcmp(argv[1], "sd-access") && !strcmp(argv[2], "confirm"))
+        return sd_access(1, NULL, NULL);
+    if (argc == 5 && !strcmp(argv[1], "sd-access") && !strcmp(argv[2], "wait"))
+        return sd_access(0, argv[3], argv[4]);
     if (argc == 4 && !strcmp(argv[1], "pick")) return pick(argv[2], argv[3]);
     if (argc == 4 && !strcmp(argv[1], "list")) return list(argv[2], argv[3]);
     if (argc == 4 && !strcmp(argv[1], "started")) return mark(argv[2], argv[3], 0);

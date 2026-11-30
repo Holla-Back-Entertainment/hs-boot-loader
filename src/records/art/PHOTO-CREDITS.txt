@@ -1,0 +1,29 @@
+D.S.B Boot classic hardware photographs
+
+Each thumbnail isolates and resizes the photographed hardware for the Records
+and SD Card labels. The adapted images use the licenses listed below.
+
+hs-20.png — Akai MPC2000XL
+"Akai MPC2000XL front.jpg" by Drew Spencer, CC BY 2.0.
+https://commons.wikimedia.org/wiki/File:Akai_MPC2000XL_front.jpg
+https://creativecommons.org/licenses/by/2.0/
+
+hs-25.png — Akai MPC2500
+"Akai MPC2500.jpg" by Scott Schiller, adapted by Clusternote, CC BY 2.0.
+https://commons.wikimedia.org/wiki/File:Akai_MPC2500.jpg
+https://creativecommons.org/licenses/by/2.0/
+
+hs-30.png — Akai MPC3000
+"Akai MPC3000.jpg" by Angie Schwendemann, adapted by Clusternote, CC BY-SA 3.0.
+https://commons.wikimedia.org/wiki/File:Akai_MPC3000.jpg
+https://creativecommons.org/licenses/by-sa/3.0/
+
+hs-40.png — Akai MPC4000
+"Akai MPC4000 (lowres).jpg" by possan, adapted by Clusternote, CC BY 2.0.
+https://commons.wikimedia.org/wiki/File:Akai_MPC4000_(lowres).jpg
+https://creativecommons.org/licenses/by/2.0/
+
+hs-60.png — Original Akai MPC60
+"Akai MPC60.jpg" by Matt Friedman (Vintage Synth Explorer), CC BY 3.0.
+https://commons.wikimedia.org/wiki/File:Akai_MPC60.jpg
+https://creativecommons.org/licenses/by/3.0/

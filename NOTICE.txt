@@ -259,3 +259,8 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+Records and SD Card themes use stb_image by Sean Barrett under the MIT license
+or public-domain dedication included in src/records/vendor/stb/stb_image.h.
+Bundled hardware-photo attribution and licenses are in boot/art/PHOTO-CREDITS.txt.

@@ -19,11 +19,14 @@ static void shot(const char *name) {
 int main(void) {
     static Entry e[MAX_ENTRIES];
     int n = entries_load("out/empty-card", e, MAX_ENTRIES);          // no OS added: Stock only
-    boot_draw(e, n, 0, 0, 0, 0); shot("menu-stock-only");
+    boot_draw(e, n, 0, 0, 0, 0, -1, 0); shot("menu-stock-only");
     n = entries_load("out/demo-card", e, MAX_ENTRIES);               // two example folders + Stock
-    boot_draw(e, n, 0, 0, 5, 0); shot("menu-countdown");
-    boot_draw(e, n, 1, 0, 0, 0); shot("menu-pick");
-    boot_draw(e, n, n - 1, 1, 0, 0); shot("menu-crash-fallback");
+    boot_draw(e, n, 0, 0, 5, 0, -1, 0); shot("menu-countdown");
+    boot_draw(e, n, 1, 0, 0, 0, -1, 0); shot("menu-pick");
+    boot_draw(e, n, n - 1, 1, 0, 0, -1, 0); shot("menu-crash-fallback");
+    boot_draw(e, n, 0, 0, 5, 0, 2, 0); shot("menu-carousel-record");
+    boot_draw(e, n, 1, 0, 0, 0, 15, 0); shot("menu-carousel-card");
+    boot_draw(e, n, 1, 0, 0, 0, 15, 53); shot("menu-carousel-transition");
     boot_splash(e[0].name, "Loading"); shot("splash-loading");
     return 0;
 }

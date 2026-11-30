@@ -27,7 +27,7 @@ The MIT licence above covers the code. It does not cover the following, which st
 (c) 2026 Holla Back Entertainment (Henry Skillz), all rights reserved:
 
 - the names "Henry Skillz", "D.S.B" and "Drums Sample Bass"
-- the Drums Sample Bass artwork (src/os/dsb_logo.h) and pictures of it, including
+- the Drums Sample Bass artwork (src/os/dsb_logo.h and src/records/art/dsb.png) and pictures of it, including
   docs/screens/splash-loading.png
 
 You may pass on unmodified copies of this loader, built from this source, with the

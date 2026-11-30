@@ -23,6 +23,24 @@ Screen capture from a firmware 1.4 Sample, 26 Nov 2026, with a dummy test entry:
 
 ![HS Boot menu captured on a firmware 1.4 Sample](docs/screens/hardware-menu-fw14.png)
 
+## Menu themes
+
+Classic shows all OS names in a scrolling list. Carousel slides between entries and spins a vinyl record or
+SD card for the highlighted entry and displays its name and version below it.
+Both use the encoder and pads. The carousel draws its media shapes directly on
+the 320 × 240 panel, with no external images to copy. The standalone Records and SD Card builds include the graphical picker and
+five credited MPC hardware covers. SHIFT + encoder switches between these
+two themes on the device. The ZIPs contain the loader and artwork.
+[Community OS cover catalogue](docs/COMMUNITY-OS.md)
+
+| Vinyl record | SD card |
+|---|---|
+| ![Carousel vinyl record](docs/screens/menu-carousel-record.png) | ![Carousel SD card](docs/screens/menu-carousel-card.png) |
+
+| Records with an MPC2500 cover | SD Card with the same cover |
+|---|---|
+| ![Records theme](docs/screens/menu-records.png) | ![SD Card theme](docs/screens/menu-sdcard.png) |
+
 ## How it runs
 
 1. The stock app (`ac50.service`) starts. Root is read-only, so nothing can run earlier.
@@ -80,6 +98,9 @@ panel's bytes pass through untouched.
 ```sh
 sh build.sh check                       # aarch64 Linux (or CC=<cross gcc>, without `check`)
 python3 tools/make_card.py --layout 1.4
+python3 tools/make_card.py --layout 1.4 --theme carousel
+python3 tools/make_card.py --layout 1.4 --theme records
+python3 tools/make_card.py --layout 1.4 --theme sdcard
 ```
 
 See `docs/IMPLEMENTING.md`.
@@ -99,6 +120,8 @@ See `docs/IMPLEMENTING.md`.
     trigger was never logged, so the cause is likely, not proven.
   - Not tested: SHIFT+STOP, an unchanged OS release folder, the pin and crash fallbacks.
 - **Firmware 1.3 has not been run from this repo.**
+- Classic and Carousel loaded on firmware 1.4.0.8 and returned to Stock automatically after two test-entry failures.
+- On firmware 1.4.0.8 the integrated D.S.B menu shared its SD card with a Mac, accepted a Mac eject, remounted the card and displayed the picker again. The test used scripted selection and confirmation.
 - `boot.sh` can use `hsrecords` (a graphical picker) when a card ships it; it is not in this repo,
   so the menu is `hsboot`'s.
 - `back.sh` knows how to stop a few specific OSes (stock-app based, HS Tools, MPC Simple). An OS

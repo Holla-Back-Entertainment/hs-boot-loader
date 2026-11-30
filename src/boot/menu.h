@@ -7,6 +7,7 @@
 #define MAX_ENTRIES 40                       // built-ins + up to 37 folders + Stock (D.S.B Boot: 32+ third-party OSes)
 #define ID_HSAKAI "hs-akai"
 #define ID_HSFX "hs-fx"
+#define ID_SD_ACCESS "sd-access"
 #define ID_STOCK "stock"
 
 enum { KIND_BUILTIN, KIND_NATIVE, KIND_AUTORUN };   // boot/<id>.sh | os/<f>/os.json | os/<f>/autorun.json (an OS's release folder)

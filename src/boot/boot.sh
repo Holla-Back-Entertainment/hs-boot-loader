@@ -102,7 +102,7 @@ BACK=${HSBOOT_BACK:-}                           # 1 = the menu is back after a d
 while :; do
     # ponytail: tmpfs log, emptied past 256 KB (appended to, so truncating in place is safe)
     [ "$(wc -c < /run/hs-boot/boot.log 2>/dev/null || echo 0)" -gt 262144 ] && : > /run/hs-boot/boot.log
-    if [ -x "$RUN/hsrecords" ] && HSBOOT_NOAUTO="$BACK" "$RUN/hsrecords" pick "$DIR" "$STATE" > "$RUN/choice"; then :
+    if [ -x "$RUN/hsrecords" ] && grep -q '  boot/hsrecords$' "$RUN/pins" && HSBOOT_NOAUTO="$BACK" "$RUN/hsrecords" pick "$DIR" "$STATE" > "$RUN/choice"; then :
     else
         [ -x "$RUN/hsrecords" ] && log "record menu failed: text menu"
         HSBOOT_NOAUTO="$BACK" "$HSBOOT" pick "$DIR" "$STATE" > "$RUN/choice" || stock "menu exit $?"
@@ -110,6 +110,25 @@ while :; do
     BACK=
     { IFS= read -r ID; IFS= read -r START; IFS= read -r OSDIR; IFS= read -r KIND; } < "$RUN/choice"
     [ -n "$ID" ] || stock "no choice"
+    if [ "$ID" = sd-access ]; then
+        wait "$FWJOB" 2>/dev/null
+        HAVE=$(cat "$RUN/fw" 2>/dev/null)
+        case " $FW " in *" $HAVE "*) [ -n "$HAVE" ] || stock "firmware hash unavailable" ;; *) stock "stock app is not a tested firmware" ;; esac
+        P=$(grep '  boot/sd-access\.sh$' "$RUN/pins" 2>/dev/null)
+        if [ -n "$P" ] && cp "$START" "$RUN/sd-access.sh" &&
+           (cd "$RUN" && printf '%s\n' "$P" | sed 's#  boot/#  #' | sha256sum -c >/dev/null 2>&1); then
+            sh "$RUN/sd-access.sh" "$DIR" "$HSBOOT"
+            case "$?" in
+                0) ;;
+                3) log "SD Card Access: USB still holds the card"; exit 1 ;;
+                *) stock "SD Card Access could not return to the menu" ;;
+            esac
+        else
+            stock "SD Card Access helper does not match its pin"
+        fi
+        BACK=1
+        continue
+    fi
     "$HSBOOT" started "$STATE" "$ID" || log "boot state not saved"
     [ "$ID" = stock ] && stock "chosen"
     # the "Loading" screen is up (hsboot drew it): check this OS behind it
