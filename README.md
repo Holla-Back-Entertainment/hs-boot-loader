@@ -4,6 +4,17 @@ A boot menu for the Akai MPC Sample. It lives on the SD card, sits on top of the
 stock firmware and lets you pick which OS runs. Nothing on internal storage changes.
 This repo is only the loader. It holds no OS.
 
+## Menu previews
+
+| Edition | Records | SD Card |
+|---|---|---|
+| Illustrated | ![Records menu with illustrated D.S.B drum pads and waveform](docs/screens/menu-illustrated-records.png) | ![SD Card menu with illustrated D.S.B artwork](docs/screens/menu-illustrated-sdcard.png) |
+| Official | ![Records menu with official D.S.B wordmark](docs/screens/menu-official-records.png) | ![SD Card menu with official D.S.B wordmark](docs/screens/menu-official-sdcard.png) |
+
+These 320 × 240 stills were rendered by the loader with demo entries. The
+[cover catalogue](docs/COMMUNITY-OS.md) shows the available artwork and links
+to each creator’s downloads.
+
 ## Set up your SD card
 
 1. Check the stock firmware version in your Sample’s settings. Pick **one ZIP**

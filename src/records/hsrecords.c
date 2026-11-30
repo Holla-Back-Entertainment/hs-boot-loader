@@ -52,6 +52,8 @@ static const char *THEME_KEY[TH_N] = {"records", "sdcard"};
 static const char *THEME_NAME[TH_N] = {"RECORDS", "SD CARD"};
 
 static Entry ent[MAX_ENTRIES];
+static int art_checked[MAX_ENTRIES];
+static const char *art_root;
 static uint32_t *art[MAX_ENTRIES];           // ARGB, straight alpha; NULL = text label
 static int n, sel, fallback, theme;
 static unsigned char vinyl[VS * VS];         // grey level per pixel of a record, 0 = outside
@@ -197,10 +199,13 @@ static void label_text(int cx, int y, int w, const char *s, uint32_t c) {
     tx(f, x, y, out, c);
 }
 static void circle(double cx, double cy, double r, uint32_t c) {
+    double outer = (r + .5) * (r + .5), inner = (r - .5) * (r - .5);
     for (int y = (int)(cy - r - 1); y <= (int)(cy + r + 1); y++)
         for (int x = (int)(cx - r - 1); x <= (int)(cx + r + 1); x++) {
-            double d = hypot(x + .5 - cx, y + .5 - cy);
-            if (d < r + .5) blend(x, y, c, d <= r - .5 ? 255 : (unsigned)((r + .5 - d) * 255));
+            double dx = x + .5 - cx, dy = y + .5 - cy;
+            double d2 = dx * dx + dy * dy;
+            if (d2 < outer)
+                blend(x, y, c, d2 <= inner ? 255 : (unsigned)((r + .5 - sqrt(d2)) * 255));
         }
 }
 
@@ -220,19 +225,21 @@ static void make_vinyl(void) {                                      // grooves, 
 // ---------- theme: records ----------
 static void draw_record(int i, double cx, double cy, double d, int active) {
     double r = d / 2, lr = r * .64, half = lr / .9;                  // label radius; the art's 0.9 circle fills it
+    double rim2 = r * r, label2 = lr * lr, label_edge2 = (lr - 1.5) * (lr - 1.5);
     if (active) circle(cx, cy, r + 2, RED);
     for (int y = (int)(cy - r); y <= (int)(cy + r); y++)
         for (int x = (int)(cx - r); x <= (int)(cx + r); x++) {
             if (x < 0 || y < 0 || x >= SCR_W || y >= SCR_H) continue;
-            double dx = x + .5 - cx, dy = y + .5 - cy, dist = hypot(dx, dy);
-            if (dist > r) continue;
+            double dx = x + .5 - cx, dy = y + .5 - cy;
+            double dist2 = dx * dx + dy * dy;
+            if (dist2 > rim2) continue;
             int vx = (int)((dx / d + .5) * VS), vy = (int)((dy / d + .5) * VS);
             if (vx < 0 || vy < 0 || vx >= VS || vy >= VS || !vinyl[vy * VS + vx]) continue;
             unsigned g = vinyl[vy * VS + vx];
             uint32_t c = (uint32_t)(g << 16 | g << 8 | (g + 1));
-            if (dist < lr) {
+            if (dist2 < label2) {
                 c = art[i] ? 0x101114u : 0x1d1e22u;                  // the label: art over near-black, or a plain label
-                if (dist > lr - 1.5) c = 0x2a2b30u;
+                if (dist2 > label_edge2) c = 0x2a2b30u;
                 if (art[i]) c = art_over(c, art[i], dx / (2 * half) + .5, dy / (2 * half) + .5);
             }
             screen[y][x] = c;
@@ -280,6 +287,11 @@ static char note_[40]; static long note_until;
 static int asking;                                                   // the power key was pressed: "Power off?" is up
 
 static void render(double pos, int countdown, int loading) {
+    static int vinyl_ready;
+    if (theme == TH_RECORDS && !vinyl_ready) {
+        make_vinyl();
+        vinyl_ready = 1;
+    }
     th_reset();
     fill(0, 0, SCR_W, SCR_H, BG);
     T(FM, 8, 6, 120, "Main Menu", IVORY);
@@ -292,6 +304,10 @@ static void render(double pos, int countdown, int loading) {
     for (int k = 0; k < n; k++) {
         int i = order[k]; double a = fabs(rel[i]);
         if (a > 2.7) continue;
+        if (!art_checked[i]) {
+            art[i] = entry_art(art_root, &ent[i]);
+            art_checked[i] = 1;
+        }
         double dx = a < 1 ? a * 88 : 88 + (a - 1) * 57, size = a < 1 ? 148 - a * 36 : 112 - (a - 1) * 24;
         int shape = !strcmp(ent[i].id, ID_SD_ACCESS) ? TH_SDCARD : theme;
         DRAW[shape](i, 160 + (rel[i] < 0 ? -dx : dx), 104, size, i == sel);
@@ -500,11 +516,14 @@ int main(int argc, char **argv) {
     if (!strcmp(ent[sel].id, "qol-info")) sel = 0;
     if ((size_t)snprintf(conf, sizeof conf, "%s/dsb-boot.conf", autorun) >= sizeof conf) return 2;
     theme = theme_read();
-    for (int i = 0; i < n; i++) art[i] = entry_art(autorun, &ent[i]);
+    art_root = autorun;
     if (!strcmp(mode, "list")) {
-        for (int i = 0; i < n; i++)
+        for (int i = 0; i < n; i++) {
+            uint32_t *pixels = entry_art(autorun, &ent[i]);
             printf("%c %s|%s|%s|%s|%s\n", i == sel ? '*' : ' ', ent[i].id, ent[i].name, ent[i].version, kind_name(ent[i].kind),
-                   art[i] ? "art" : "text");
+                   pixels ? "art" : "text");
+            free(pixels);
+        }
         printf("theme %s\n", THEME_KEY[theme]);
         return 0;
     }
@@ -523,7 +542,6 @@ int main(int argc, char **argv) {
         }
         return 3;
     }
-    make_vinyl();
     int show = !strcmp(mode, "show") && (argc == 5 || argc == 6);
     if (show || (!strcmp(mode, "preview") && (argc == 6 || argc == 7))) {
         int a = show ? 4 : 5, i = atoi(argv[a]);
