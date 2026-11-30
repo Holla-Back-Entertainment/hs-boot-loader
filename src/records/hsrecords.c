@@ -321,6 +321,12 @@ static void render(double pos, int countdown, int loading) {
         return;
     }
     C(FM, 8, 182, 304, ent[sel].name, IVORY);
+    if (loading && !strcmp(ent[sel].id, "dsb-os")) {
+        C(FS, 8, 199, 304, "LOADING D.S.B PRO", IVORY);
+        R(4, 225, 312, 1, RED);
+        C(FS, 8, 228, 304, "PLEASE WAIT - NO INPUT NEEDED", IVORY);
+        return;
+    }
     if (loading) C(FS, 8, 199, 304, "STARTING...", RED);
     else if (note_[0] && now_ms() < note_until) C(FS, 8, 199, 304, note_, RED);
     else if (fallback && !strcmp(ent[sel].id, ID_STOCK)) C(FS, 8, 199, 304, "Last OS crashed twice: Stock", AMBER);
