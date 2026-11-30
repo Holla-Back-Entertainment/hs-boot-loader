@@ -27,7 +27,7 @@ the linked projects.
 HS Boot looks for bundled covers by common OS name and folder ID. If your OS
 uses a different name, copy the matching PNG from `boot/art/` into its OS entry
 folder as `dsb-cover.png`. You can use the same path for your own PNG artwork.
-The original HS Boot illustrations identify projects without using their logos.
+The HS Boot cover illustrations share a common design and identify projects without using their official logos.
 The five classic hardware photographs are covered by their individual licenses
 in [PHOTO-CREDITS.txt](../src/records/art/PHOTO-CREDITS.txt).
 
