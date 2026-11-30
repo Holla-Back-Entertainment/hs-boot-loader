@@ -14,6 +14,16 @@ if [ "${1:-}" = --prefetch-dsb ]; then
     stage_selected_os "$card/DSB-Performance" "$run" dsb-os "$card" || exit 1
     read -r finished rest < /proc/uptime
     printf 'timing D.S.B prefetch verified at %s s uptime\n' "$finished"
+    : > "$run/prefetch-package-ready"
+    [ ! -f "$run/prefetch-selected" ] || exit 0
+    studio="$run/os/dsb-os"
+    PYTHONHOME="$studio/python" "$studio/python/bin/ld-linux-aarch64.so.1" \
+        --library-path "$studio/python/lib" "$studio/python/bin/python3.11" -sSB \
+        "$studio/studio.py" --prefetch-instruments "$card" "$run/prefetch-instrument-card" \
+        > "$run/prefetch-instruments.json.new" || exit 0
+    mv "$run/prefetch-instruments.json.new" "$run/prefetch-instruments.json" || exit 0
+    read -r instruments_ready rest < /proc/uptime
+    printf 'timing D.S.B instrument prefetch ready at %s s uptime\n' "$instruments_ready"
     exit 0
 fi
 run=$1
@@ -67,7 +77,10 @@ while :; do
     if [ "$result" = 3 ]; then stop_prefetch; systemctl poweroff && trap - EXIT; exit 0; fi
     [ "$result" = 0 ] || exit 1
     id=$(printf '%s\n' "$choice" | head -n 1)
-    if [ "$id" != dsb-os ]; then stop_prefetch; fi
+    if [ "$id" != dsb-os ]; then
+        stop_prefetch
+        rm -f "$run/prefetch-instruments.json"
+    fi
     case "$id" in
         dsb-os) app=./os/dsb-os/studio.sh ;;
         dsb) app=./os/dsb/start.sh ;;
@@ -96,8 +109,13 @@ while :; do
     prefetched=0
     if [ "$id" = dsb-os ] && [ -n "$prefetch_pid" ]; then
         : > "$run/prefetch-selected"
-        if wait "$prefetch_pid"; then prefetched=1; fi
-        prefetch_pid=
+        if [ -f "$run/prefetch-package-ready" ]; then
+            stop_prefetch
+            prefetched=1
+        else
+            if wait "$prefetch_pid"; then prefetched=1; fi
+            prefetch_pid=
+        fi
     fi
     if [ "$prefetched" = 0 ] && ! stage_selected_os "$payload" "$run" "$id" "$card"; then
         "$menu/boot/hsboot" splash "" "OS verification failed" || :
@@ -110,8 +128,14 @@ while :; do
     export HSOS_STEMS_WEIGHTS="$card/DSB-Models/spl4h.bin"
     export HSOS_SPEECH_MODEL="$card/DSB-Models/moonshine-base"
     export HS25_JJ_START=1
-    "$app"
-    result=$?
+    if [ "$id" = dsb-os ] && [ -f "$run/prefetch-instruments.json" ]; then
+        DSB_PREFETCHED_INSTRUMENTS="$run/prefetch-instruments.json" "$app"
+        result=$?
+        rm -f "$run/prefetch-instruments.json"
+    else
+        "$app"
+        result=$?
+    fi
     if [ "$id" = dsb-os ] && [ "$result" = 20 ]; then exit 0; fi
     if [ "$result" = 20 ]; then exit 0; fi
     if [ -d /run/dsb-fw14-trackout ]; then sh "$run/os/dsb/usb-trackout.sh" stop || exit 1; fi
