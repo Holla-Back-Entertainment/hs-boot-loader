@@ -23,6 +23,14 @@ the linked projects.
 | Tape Workshop | `tape-workshop.png` | [bsauce42 releases](https://github.com/bsauce42/tape-workshop-mpc-sample/releases) |
 | Beat-Train | `beat-train.png` | [David Rose releases](https://github.com/drose030/beat-train-mpc-sample/releases) |
 | HS Tools | `hs-tools.png` | [Henry Skillz mod kit](https://github.com/Holla-Back-Entertainment/henryskillz-mpc-sample-mod-kit/releases) |
+| DFOS | `dfos.png` | [Damon Flores release notes and download](https://getdfos.com/release-notes/) |
+| hdslaveOS | `hdslaveos.png` | [hdslave releases](https://github.com/hdslave/hdslaveOS/releases) |
+| MPCTRACKER | `mpc-tracker.png` | [Jeff Webb releases](https://github.com/jeffwebb-to/mpc-sample-tracker/releases) |
+| KAOSAMPLE | `kaosample.png` | [kaosbeatz public beta](https://github.com/omarhuertasllc-ops/kaosample-beta) |
+| mpc-minimod | `mpc-minimod.png` | [ioma8 releases](https://github.com/ioma8/mpc-minimod/releases) |
+| EMBER-8 | `ember-8.png` | [Beatsofthings download](https://mpctoolkit.com/downloads/ember-8-hybrid-synthesizer-mod-for-akai-mpc-sample/) |
+| Console | `console.png` | [briwil releases](https://github.com/briwil/console-mpc/releases) |
+| EPICYCLE | `epicycle.png` | [Tubedigga releases](https://github.com/tubedigga/EPICYCLE/releases) |
 
 HS Boot looks for bundled covers by common OS name and folder ID. If your OS
 uses a different name, copy the matching PNG from `boot/art/` into its OS entry
@@ -31,6 +39,13 @@ The HS Boot cover illustrations share a common design and identify projects with
 The five classic hardware photographs are covered by their individual licenses
 in [PHOTO-CREDITS.txt](../src/records/art/PHOTO-CREDITS.txt).
 
+
+## Firmware notes
+
+DFOS public beta V.0.1.105 targets stock firmware **1.3.0.12**.
+See the [DFOS release notes](https://getdfos.com/release-notes/).
+For the other entries, match the version and stock firmware specified by the linked
+creator. Several entries are beta software, stock-app mods or standalone music apps.
 
 ## Melodee and MPC SXL
 

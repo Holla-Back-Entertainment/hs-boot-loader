@@ -126,6 +126,12 @@ static const char *community_cover(const Entry *entry) {
         {"ammod", "am-mod"}, {"gridzilla", "gridzilla"}, {"gridzilla14", "gridzilla"},
         {"maiaos", "maiaos"}, {"tapeworkshop", "tape-workshop"},
         {"beattrain", "beat-train"}, {"hstools", "hs-tools"},
+        {"dfos", "dfos"}, {"hdslaveos", "hdslaveos"},
+        {"mpctracker", "mpc-tracker"}, {"mpcsampletracker", "mpc-tracker"},
+        {"kaosample", "kaosample"}, {"kaosamplebeta", "kaosample"},
+        {"mpcminimod", "mpc-minimod"}, {"minimod", "mpc-minimod"},
+        {"ember8", "ember-8"}, {"console", "console"},
+        {"consolempc", "console"}, {"epicycle", "epicycle"},
     };
     char id[sizeof entry->id], name[sizeof entry->name];
     art_key(entry->id, id, sizeof id);
