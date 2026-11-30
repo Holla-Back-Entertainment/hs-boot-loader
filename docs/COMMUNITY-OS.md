@@ -12,6 +12,7 @@ the linked projects.
 |---|---|---|
 | D.S.B | `dsb.png` | [Henry Skillz](https://www.henryskillz.com/dsb-guide) |
 | Melodee | `melodee.png` | [Ellic Studio releases](https://github.com/keremimo/melodee-sample/releases) |
+| MPC SXL | `sxl.png` | [Jsen Surreal alpha release and download](https://www.youtube.com/watch?v=qmQVvTvBr2c) |
 | SampQOL OS | `sampqol.png` | [BeatOps and Snare Bes releases](https://github.com/snarebes/SampQOL-OS/releases) |
 | MPC Simple | `mpc-simple.png` | [MPC Simple](https://mpcsimple.com/) |
 | MPC 600 S | `mpc-600-s.png` | [LA-2500 releases](https://github.com/LA-2500/MPC-600-S/releases) |
@@ -29,3 +30,22 @@ folder as `dsb-cover.png`. You can use the same path for your own PNG artwork.
 The original HS Boot illustrations identify projects without using their logos.
 The five classic hardware photographs are covered by their individual licenses
 in [PHOTO-CREDITS.txt](../src/records/art/PHOTO-CREDITS.txt).
+
+
+## Melodee and MPC SXL
+
+- **Melodee 0.10.8** is the MPC Sample release by Ellic Studio. Its creator
+  lists stock firmware 1.3.0.12, 1.4.0.7 and 1.4.0.8. The 1.4.0.8 release
+  notes exclude Melodee 0.7.1 and earlier. For HS Boot, place the release's
+  inner `autorun` folder under the loader's OS directory as `melodee`.
+  This is `autorun/os/melodee` on 1.3 and `os/melodee` on 1.4. Keep
+  the files inside the entry together. See the
+  [0.10.8 release](https://github.com/keremimo/melodee-sample/releases/tag/v0.10.8)
+  and the [upstream quickstart](https://github.com/keremimo/melodee-sample/blob/main/docs/QUICKSTART.md).
+- **MPC SXL Alpha v0.0** is by Jsen Surreal. The public alpha lists stock
+  firmware 1.3.0.12 and 1.4.0.7. The download and manual are linked from
+  the [creator's release video](https://www.youtube.com/watch?v=qmQVvTvBr2c).
+  The [release index](https://samplemods.com/mod/sxl/) records a download size
+  of about 3.7 GB and no public source repository. Follow the author's install
+  guide for the program and sound library. A generic HS Boot folder drop-in
+  for the public SXL archive has not been verified.

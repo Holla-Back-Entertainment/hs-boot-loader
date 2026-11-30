@@ -97,6 +97,7 @@ panel's bytes pass through untouched.
 
 ```sh
 sh build.sh check                       # aarch64 Linux (or CC=<cross gcc>, without `check`)
+python3 tools/make_card.py --layout 1.3 --theme records
 python3 tools/make_card.py --layout 1.4
 python3 tools/make_card.py --layout 1.4 --theme carousel
 python3 tools/make_card.py --layout 1.4 --theme records
@@ -119,7 +120,9 @@ See `docs/IMPLEMENTING.md`.
     same day with that change: the countdown timed out and started the test entry. The original
     trigger was never logged, so the cause is likely, not proven.
   - Not tested: SHIFT+STOP, an unchanged OS release folder, the pin and crash fallbacks.
-- **Firmware 1.3 has not been run from this repo.**
+- The 1.3.0.12 firmware runner, framebuffer, virtual panel, theme switch and
+  automatic Stock recovery were exercised in Virtual MPC Sample. The standalone
+  1.3 packages are developer previews and still need a physical-device pass.
 - Classic and Carousel loaded on firmware 1.4.0.8 and returned to Stock automatically after two test-entry failures.
 - On firmware 1.4.0.8 the integrated D.S.B menu shared its SD card with a Mac, accepted a Mac eject, remounted the card and displayed the picker again. The test used scripted selection and confirmation.
 - `boot.sh` can use `hsrecords` (a graphical picker) when a card ships it; it is not in this repo,

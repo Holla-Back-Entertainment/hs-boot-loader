@@ -121,7 +121,7 @@ SHIFT + encoder turn to switch themes. An entry can also supply its own
 
 The builder includes the stock-app hash for
 1.3 and for 1.4.0.7. For another firmware add `--fw <sha256>` or `--fw-from <copy of the stock app>`
-(repeatable). Publish nothing for a firmware you have not run on hardware.
+(repeatable). Label simulator-only builds as developer previews and report the hardware coverage separately.
 
 ### Firmware 1.4 notes (menu, test entry and Stock run on hardware 26 Nov 2026; see README)
 
@@ -144,7 +144,7 @@ unmount. The USB eject and return path was checked on firmware 1.4.0.8 with the 
 
 ### User install (put this on the download page)
 
-1. Enable Developer Mode on the Sample (`Enhancements.DeveloperPanel=1`; the app's
+1. On firmware 1.4, enable Developer Mode on the Sample (`Enhancements.DeveloperPanel=1`; the app's
    developer setting).
 2. Copy the zip's contents to the card root, insert the card, power on.
 3. Wait about 10 s. When the stock app asks "run autorun script?", accept.

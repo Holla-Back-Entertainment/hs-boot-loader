@@ -119,6 +119,7 @@ static const char *community_cover(const Entry *entry) {
     static const struct { const char *key, *cover; } covers[] = {
         {"dsb", "dsb"}, {"dsbos", "dsb"},
         {"melodee", "melodee"}, {"melodeesample", "melodee"},
+        {"melodeempcsample", "melodee"}, {"sxl", "sxl"}, {"mpcsxl", "sxl"},
         {"sampqol", "sampqol"}, {"sampqolos", "sampqol"},
         {"mpcsimple", "mpc-simple"}, {"mpc600s", "mpc-600-s"},
         {"rhythmer", "rhythmer-os"}, {"rhythmeros", "rhythmer-os"},
