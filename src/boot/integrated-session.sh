@@ -1,0 +1,122 @@
+#!/bin/sh
+set -u
+
+# This worker owns staging until joined or stopped by the picker session.
+if [ "${1:-}" = --prefetch-dsb ]; then
+    run=$2
+    card=$3
+    until [ -f "$run/prefetch-selected" ] || grep -q "first menu display submitted" "$run/session.log"; do
+        sleep .1
+    done
+    . "$run/stage-files.sh" || exit 1
+    read -r started rest < /proc/uptime
+    printf 'timing D.S.B prefetch started at %s s uptime\n' "$started"
+    stage_selected_os "$card/DSB-Performance" "$run" dsb-os "$card" || exit 1
+    read -r finished rest < /proc/uptime
+    printf 'timing D.S.B prefetch verified at %s s uptime\n' "$finished"
+    exit 0
+fi
+run=$1
+card=$2
+cd "$run" || exit 1
+exec >>session.log 2>&1
+payload="$card/DSB-Performance"
+state="$payload/last-choice"
+menu="$run/menu"
+. "$run/stage-files.sh"
+# A USB-connected Mac can self-assign IPv4 while usb0 on the Sample has IPv6 only.
+# Add a link-local address only on that dedicated link and only if it lacks IPv4.
+mirror_link=
+card_lent=
+prefetch_pid=
+stop_prefetch() {
+    [ -n "$prefetch_pid" ] || return 0
+    kill -TERM "-$prefetch_pid" 2>/dev/null || :
+    wait "$prefetch_pid" 2>/dev/null || :
+    prefetch_pid=
+}
+finish() {
+    result=$?
+    trap - EXIT
+    stop_prefetch
+    if [ -d /run/dsb-fw14-trackout ]; then sh "$run/os/dsb/usb-trackout.sh" stop; fi
+    if [ -n "$mirror_link" ]; then ip addr del "$mirror_link" dev usb0 2>/dev/null || :; fi
+    if [ -z "$card_lent" ]; then systemctl start --no-block ac50.service; fi
+    if [ -d "$card/DSB-Performance" ]; then cp session.log "$card/DSB-Performance/last-session.log"; fi
+    exit "$result"
+}
+trap finish EXIT
+trap 'exit 0' TERM INT
+systemctl stop ac50.service || exit 1
+if [ -d /sys/class/net/usb0 ] && ! ip -4 addr show dev usb0 | grep -q 'inet '; then
+    if ip addr add 169.254.155.1/16 dev usb0 scope link; then mirror_link=169.254.155.1/16; fi
+fi
+export HSOS_FX="$run/hs-pro-fx-ladspa.so" HS25_FX="$run/os/hs25/hs-pro-fx-ladspa.so"
+unset HSBOOT_QOL_INFO
+export HSBOOT_NOAUTO=1
+export HSOS_ROOT="$card" HS25_ROOT="$card" HSOS_USB_CH=2 HS25_REMOTE_MIRROR=1
+# Warm the last-used Pro package while the first picker is already visible.
+# This only reads the SD card and uses the same manifest as foreground staging.
+if [ "$(cat "$state" 2>/dev/null)" = "last=dsb-os" ] && command -v setsid >/dev/null; then
+    setsid /bin/sh "$0" --prefetch-dsb "$run" "$card" &
+    prefetch_pid=$!
+fi
+while :; do
+    choice=$("$menu/hsrecords" pick "$menu" "$state")
+    result=$?
+    if [ "$result" = 3 ]; then stop_prefetch; systemctl poweroff && trap - EXIT; exit 0; fi
+    [ "$result" = 0 ] || exit 1
+    id=$(printf '%s\n' "$choice" | head -n 1)
+    if [ "$id" != dsb-os ]; then stop_prefetch; fi
+    case "$id" in
+        dsb-os) app=./os/dsb-os/studio.sh ;;
+        dsb) app=./os/dsb/start.sh ;;
+        hs25) app=./os/hs25/hs25 ;;
+        fm1) app=./os/fm1/start.sh ;;
+        hs20|hs30|hs40|hs60) app=./os/$id/start.sh ;;
+        stock) exit 0 ;;
+        sd-access)
+            card_lent=1
+            sh "$menu/boot/sd-access.sh" "$card" "$menu/boot/hsboot"
+            result=$?
+            if [ "$result" = 3 ]; then exit 1; fi
+            card_lent=
+            if [ ! -f "$card/DSB-Performance/files.sha256" ]; then exit 1; fi
+            if [ "$result" != 0 ]; then
+                "$menu/boot/hsboot" splash "" "SD Card Access unavailable" || :
+                sleep 2
+            fi
+            continue ;;
+
+        sxl) app=./os/sxl/start.sh ;;
+        *) exit 1 ;;
+    esac
+    read -r stage_started rest < /proc/uptime
+    printf 'timing OS %s staging started at %s s uptime\n' "$id" "$stage_started"
+    prefetched=0
+    if [ "$id" = dsb-os ] && [ -n "$prefetch_pid" ]; then
+        : > "$run/prefetch-selected"
+        if wait "$prefetch_pid"; then prefetched=1; fi
+        prefetch_pid=
+    fi
+    if [ "$prefetched" = 0 ] && ! stage_selected_os "$payload" "$run" "$id" "$card"; then
+        "$menu/boot/hsboot" splash "" "OS verification failed" || :
+        sleep 2
+        continue
+    fi
+    read -r stage_finished rest < /proc/uptime
+    printf 'timing OS %s verified at %s s uptime\n' "$id" "$stage_finished"
+    printf 'last=%s\n' "$id" > "$state.new" && mv "$state.new" "$state"
+    export HSOS_STEMS_WEIGHTS="$card/DSB-Models/spl4h.bin"
+    export HSOS_SPEECH_MODEL="$card/DSB-Models/moonshine-base"
+    export HS25_JJ_START=1
+    "$app"
+    result=$?
+    if [ "$id" = dsb-os ] && [ "$result" = 20 ]; then exit 0; fi
+    if [ "$result" = 20 ]; then exit 0; fi
+    if [ -d /run/dsb-fw14-trackout ]; then sh "$run/os/dsb/usb-trackout.sh" stop || exit 1; fi
+    export HSOS_USB_CH=2
+    if [ -e /run/hs-os-sd/part ] && [ -f ./os/dsb/sd-access.sh ]; then sh ./os/dsb/sd-access.sh stop; fi
+    if [ "$result" = 3 ]; then systemctl poweroff && trap - EXIT; exit 0; fi
+    [ "$result" = 0 ] || exit "$result"
+done
