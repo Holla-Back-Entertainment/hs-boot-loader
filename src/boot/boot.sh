@@ -112,8 +112,18 @@ BACK=${HSBOOT_BACK:-}                           # 1 = the menu is back after a d
 while :; do
     # ponytail: tmpfs log, emptied past 256 KB (appended to, so truncating in place is safe)
     [ "$(wc -c < /run/hs-boot/boot.log 2>/dev/null || echo 0)" -gt 262144 ] && : > /run/hs-boot/boot.log
-    if [ -x "$RUN/hsrecords" ] && grep -q '  boot/hsrecords$' "$RUN/pins" && HSBOOT_NOAUTO="$BACK" "$RUN/hsrecords" pick "$DIR" "$STATE" > "$RUN/choice"; then :
-    else
+    rc=1
+    if [ -x "$RUN/hsrecords" ] && grep -q '  boot/hsrecords$' "$RUN/pins"; then
+        rc=0
+        HSBOOT_NOAUTO="$BACK" "$RUN/hsrecords" pick "$DIR" "$STATE" > "$RUN/choice" || rc=$?
+        if [ "$rc" -eq 3 ]; then
+            log "power off"
+            sync
+            poweroff
+            exit 0
+        fi
+    fi
+    if [ "$rc" -ne 0 ]; then
         [ -x "$RUN/hsrecords" ] && log "record menu failed: text menu"
         HSBOOT_NOAUTO="$BACK" "$HSBOOT" pick "$DIR" "$STATE" > "$RUN/choice" || stock "menu exit $?"
     fi
