@@ -103,6 +103,16 @@ run_autorun() {
     i=0
     while [ "$i" -lt "$GRACE" ]; do
         sleep 1; i=$((i + 1))
+        if [ -e /run/hs-boot/back ]; then       # SHIFT+STOP while its app is still coming up: back.sh (case 1) only stops the
+            # app, a watchdog (SampQOL's qol-run.sh) restarts it and it would look "up" again. Stop the OS properly here.
+            log "$ID: SHIFT+STOP while waiting for its app: closing it, back to the menu"
+            for p in $(pidof sh 2>/dev/null); do
+                tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -qE 'qol-run\.sh|launcher\.sh' && kill -TERM "$p"
+            done
+            killall -TERM "MPC Sample" 2>/dev/null
+            sleep 2; killall -KILL "MPC Sample" 2>/dev/null
+            return 2
+        fi
         [ "$i" -ge "$SETTLE" ] && alive && { log "$ID: app up after ${i}s ($WHY)"; return 0; }
     done
     alive && { log "$ID: app up ($WHY)"; return 0; }
@@ -203,7 +213,9 @@ while :; do
     if [ "$KIND" = autorun ]; then              # a third-party OS's own release: no pins (not ours to pin)
         "$HSBOOT" splash "$ID" "Loading" 2>/dev/null
         prepare_menukey
-        run_autorun "$OSDIR" "$START" && { "$HSBOOT" ok "$STATE" "$ID"; save_log; exit 0; }   # its app is up: not a crash
+        run_autorun "$OSDIR" "$START"; rc=$?
+        [ "$rc" = 0 ] && { "$HSBOOT" ok "$STATE" "$ID"; save_log; exit 0; }   # its app is up: not a crash
+        [ "$rc" = 2 ] && { rm -f /run/hs-boot/back; BACK=1; continue; }   # the user left it on purpose: menu, wait for a pick
         stock "$ID started no app"
     fi
     P=$(awk -v a="  os/$ID/" -v b="  boot/$ID.sh" 'index($0, a) || substr($0, length($0) - length(b) + 1) == b' "$RUN/pins")
