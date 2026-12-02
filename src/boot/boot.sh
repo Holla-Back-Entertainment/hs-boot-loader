@@ -195,6 +195,7 @@ while :; do
     fi
     "$HSBOOT" started "$STATE" "$ID" || log "boot state not saved"
     vol_up
+    log "picked $ID at up $(cut -d' ' -f1 /proc/uptime) s"
     save_log &
     [ "$ID" = stock ] && stock "chosen"
     # The picker has put up the launch screen. Verify only the chosen entry.
@@ -202,15 +203,15 @@ while :; do
     if [ "$KIND" = autorun ]; then              # a third-party OS's own release: no pins (not ours to pin)
         "$HSBOOT" splash "$ID" "Loading" 2>/dev/null
         prepare_menukey
-        run_autorun "$OSDIR" "$START" && { "$HSBOOT" ok "$STATE" "$ID"; exit 0; }   # its app is up: not a crash
+        run_autorun "$OSDIR" "$START" && { "$HSBOOT" ok "$STATE" "$ID"; save_log; exit 0; }   # its app is up: not a crash
         stock "$ID started no app"
     fi
     P=$(awk -v a="  os/$ID/" -v b="  boot/$ID.sh" 'index($0, a) || substr($0, length($0) - length(b) + 1) == b' "$RUN/pins")
     [ -z "$P" ] || (cd "$DIR" && echo "$P" | sha256sum -c >/dev/null 2>&1) || stock "$ID files do not match their pins"
 
     prepare_menukey
-    log "-> $ID ($START)"
-    ( sleep "$HEALTHY" && "$HSBOOT" ok "$STATE" "$ID" && log "$ID ran ${HEALTHY}s: healthy" ) &
+    log "-> $ID ($START)"; save_log
+    ( sleep "$HEALTHY" && "$HSBOOT" ok "$STATE" "$ID" && log "$ID ran ${HEALTHY}s: healthy" && save_log ) &
     TIMER=$!
     HSBOOT_DIR="$DIR" HSBOOT_OS_DIR="$OSDIR" HSBOOT_STOCK="$STOCK" HSBOOT_MENUKEY="$MENUKEY" sh "$START"
     CODE=$?
@@ -220,15 +221,15 @@ while :; do
     [ "$(systemctl is-system-running 2>/dev/null)" = stopping ] && exit 0
     if [ "$CODE" = 100 ]; then
         "$HSBOOT" ok "$STATE" "$ID"             # a hand-over to stock is not a crash
-        log "$ID handed over to stock"
+        log "$ID handed over to stock"; save_log
         exit 0
     fi
     if [ "$CODE" = 102 ]; then
         "$HSBOOT" ok "$STATE" "$ID"             # a deliberate exit is not a crash
-        log "$ID exited to the menu"
+        log "$ID exited to the menu"; save_log
         BACK=1
         continue
     fi
-    [ "$CODE" = 101 ] && { log "$ID crashed and handed over to stock"; exit 0; }
-    log "$ID exited, code $CODE"
+    [ "$CODE" = 101 ] && { log "$ID crashed and handed over to stock"; save_log; exit 0; }
+    log "$ID exited, code $CODE"; save_log
 done
