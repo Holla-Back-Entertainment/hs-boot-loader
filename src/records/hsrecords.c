@@ -486,8 +486,12 @@ static int pick(void) {
     panel_init();
     const char *t = getenv("HSBOOT_TIMEOUT"), *na = getenv("HSBOOT_NOAUTO");
     long secs = t ? atol(t) : 5; if (secs < 0) secs = 0; if (secs > 60) secs = 60;
-    int autostart = secs > 0 && !(na && na[0]);
-    long t0 = now_ms(), anim = t0;
+    int noauto = na && na[0];
+    int autostart = secs > 0 && !noauto;
+    const char *tb = getenv("HSBOOT_TIMEOUT_BROWSE");   // quiet seconds after browsing starts before the shown entry starts (20; 0 = wait for a pick)
+    long browse_ms = (tb ? atol(tb) : 20) * 1000;
+    long t0 = now_ms(), anim = t0, deadline = t0 + secs * 1000;
+    if (browse_ms < 0) browse_ms = 0;
     double pos = sel, from = sel, drawn = -1000;
     int target = sel, drawn_cd = -1, drawn_sel = -1, drawn_theme = -1, drawn_note = 0, drawn_ask = 0, off = 0;
     int pwr = power_open();
@@ -497,7 +501,7 @@ static int pick(void) {
         long now = now_ms();
         double k = (now - anim) / 180.; if (k > 1) k = 1;
         pos = from + wrap(target - from) * (1 - pow(1 - k, 3));
-        int cd = autostart ? (int)((secs * 1000 - (now - t0) + 999) / 1000) : 0;
+        int cd = autostart ? (int)((deadline - now + 999) / 1000) : 0;
         if (autostart && cd <= 0) break;
         int noting = note_[0] && now < note_until;
         if (fabs(pos - drawn) > .005 || cd != drawn_cd || sel != drawn_sel || theme != drawn_theme || noting != drawn_note ||
@@ -515,7 +519,7 @@ static int pick(void) {
             int h = handle(in.m, &moved);
             if (h == 3) off = 1; else if (h) go = 1;
         }
-        if (moved) { autostart = 0; from = pos; target = sel; anim = now_ms(); lights(0); }
+        if (moved) { autostart = !noauto && browse_ms > 0 && !asking; deadline = now_ms() + browse_ms; from = pos; target = sel; anim = now_ms(); lights(0); }
         if (go) break;
     }
     if (pwr >= 0) close(pwr);

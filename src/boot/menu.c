@@ -233,6 +233,8 @@ int entries_load(const char *autorun_dir, Entry *e, int max) {
             char p[800]; struct stat st;
             snprintf(p, sizeof p, "%s/%s", osdir, de->d_name);
             if (stat(p, &st) || !S_ISDIR(st.st_mode)) continue;
+            char hp[900]; snprintf(hp, sizeof hp, "%s/hs-hidden", p);   // an empty file "hs-hidden" in the folder hides it without deleting it
+            if (access(hp, F_OK) == 0) continue;
             if (!(names[nn] = strdup(de->d_name))) break;
             nn++;
         }

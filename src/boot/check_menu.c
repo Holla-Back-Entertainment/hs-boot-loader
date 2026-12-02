@@ -41,7 +41,7 @@ static void check_entries(const char *root) {
     snprintf(p, sizeof p, "%s/boot", root); mkdir(p, 0755);
     snprintf(p, sizeof p, "%s/boot/hs-akai.sh", root);   put(p, "exit 0\n");
     snprintf(p, sizeof p, "%s/os", root); mkdir(p, 0755);
-    const char *dirs[] = {"zeta", "alpha", "broken", "nostart", "stock", ".hidden"};
+    const char *dirs[] = {"zeta", "alpha", "broken", "nostart", "stock", ".hidden", "gamma"};
     for (size_t i = 0; i < sizeof dirs / sizeof *dirs; i++) { snprintf(p, sizeof p, "%s/os/%s", root, dirs[i]); mkdir(p, 0755); }
     snprintf(p, sizeof p, "%s/os/zeta/os.json", root);   put(p, "{\"name\":\"Zeta\",\"version\":\"0.1\",\"start\":\"start.sh\"}");
     snprintf(p, sizeof p, "%s/os/zeta/start.sh", root);  put(p, "exit 0\n");
@@ -51,6 +51,9 @@ static void check_entries(const char *root) {
     snprintf(p, sizeof p, "%s/os/nostart/os.json", root); put(p, "{\"name\":\"N\",\"start\":\"none.sh\"}");
     snprintf(p, sizeof p, "%s/os/stock/os.json", root);  put(p, "{\"name\":\"Fake stock\",\"start\":\"s.sh\"}");
     snprintf(p, sizeof p, "%s/os/stock/s.sh", root);     put(p, "exit 0\n");
+    snprintf(p, sizeof p, "%s/os/gamma/os.json", root);  put(p, "{\"name\":\"Gamma\",\"start\":\"g.sh\"}");
+    snprintf(p, sizeof p, "%s/os/gamma/g.sh", root);     put(p, "exit 0\n");
+    snprintf(p, sizeof p, "%s/os/gamma/hs-hidden", root); put(p, "");   // valid, but hidden by the marker
     snprintf(p, sizeof p, "%s/os/file.json", root);      put(p, "{}");
 
     Entry e[MAX_ENTRIES];

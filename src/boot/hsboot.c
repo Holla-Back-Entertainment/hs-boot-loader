@@ -9,7 +9,8 @@
 //                                             1 when none does, 2 when there is no surface (boot.sh: "is an OS up?")
 // HSBOOT_HEADLESS=1 makes pick print the default at once without hardware (boot.sh dry runs).
 // Panel: data encoder turns (CC 100) or pads pick, encoder push (note 111) starts.
-// The default entry starts after HSBOOT_TIMEOUT seconds (5) unless something is touched.
+// The default entry starts after HSBOOT_TIMEOUT seconds (5) unless something is touched; once the user browses it starts
+// after HSBOOT_TIMEOUT_BROWSE quiet seconds (20, 0 = never; every touch restarts it). The countdown shows whichever is running.
 // HSBOOT_NOAUTO=1 (non-empty): no auto-start, the menu waits for a pick (boot.sh sets it after an OS was left with SHIFT+STOP).
 // Exit 0 = chosen, 1 = usage, 2 = no screen/panel (boot.sh then starts stock).
 #include <ctype.h>
@@ -51,7 +52,11 @@ static int pick(const char *autorun, const char *statef) {
     const char *t = getenv("HSBOOT_TIMEOUT");
     long timeout_ms = (t ? atol(t) : 5) * 1000, t0 = now_ms();
     const char *na = getenv("HSBOOT_NOAUTO");
-    int touched = na && na[0], chosen = 0, shown = -1, lit = -1;
+    const char *tb = getenv("HSBOOT_TIMEOUT_BROWSE");   // s of quiet after the user starts browsing before the shown entry starts (0 = wait for a pick)
+    long browse_ms = (tb ? atol(tb) : 20) * 1000;
+    int noauto = na && na[0];
+    long deadline = noauto ? 0 : t0 + timeout_ms;         // 0 = no auto-start
+    int touched = noauto, chosen = 0, shown = -1, lit = -1;
     char theme[sizeof ent[0].dir + 24];
     int len = snprintf(theme, sizeof theme, "%s/boot/carousel", autorun);
     int carousel = len >= 0 && (size_t)len < sizeof theme && access(theme, F_OK) == 0;
@@ -59,8 +64,8 @@ static int pick(const char *autorun, const char *statef) {
     long slide_start = t0;
     MidiIn in = {0};
     while (!quit && !chosen) {
-        int cd = touched ? 0 : (int)((timeout_ms - (now_ms() - t0) + 999) / 1000);
-        if (!touched && cd <= 0) { chosen = 1; break; }
+        int cd = deadline ? (int)((deadline - now_ms() + 999) / 1000) : 0;
+        if (deadline && cd <= 0) { chosen = 1; break; }
         long now = now_ms();
         int phase = carousel ? (int)(((now - t0) / 85) % 24) : -1;
         long step = (now - slide_start) / 24;
@@ -90,7 +95,7 @@ static int pick(const char *autorun, const char *statef) {
             }
             if (h && !touched)                                       // say what stopped the countdown (boot.log)
                 fprintf(stderr, "hsboot: input %02X %02X %02X after %ld ms\n", in.m[0], in.m[1], in.m[2], now_ms() - t0);
-            if (h == 1) touched = 1;
+            if (h == 1) { touched = 1; deadline = noauto || !browse_ms ? 0 : now_ms() + browse_ms; }
             else if (h == 2) chosen = 1;
         }
     }

@@ -31,8 +31,40 @@ SETTLE=${HSBOOT_SETTLE:-15}                     # s before "an app is up" is bel
 ROOT_FILES="mpcqol.conf"                        # card-root files an OS reads from "the folder above its own"
 WATCH_PROCS="MPC Sample|sample-base|mpcsimple"
 
+# Boot history: the last HISTN boots' logs kept on the card (boot-history.log), this boot's in last-boot.log, so a
+# user can send what happened without a repro. Rolled once at the top of the next boot; refreshed at each pick.
+HISTN=${HSBOOT_HISTORY:-10}
+roll_history() {
+    [ "$HISTN" -gt 0 ] 2>/dev/null && [ -s "$DIR/last-boot.log" ] || return 0
+    { cat "$DIR/boot-history.log" 2>/dev/null; cat "$DIR/last-boot.log"; printf '\n'; } |
+        awk -v n="$HISTN" '/^== boot / { b++ } { l[NR] = $0; k[NR] = b } END { for (i = 1; i <= NR; i++) if (k[i] > b - n) print l[i] }' \
+        > "$DIR/boot-history.tmp" 2>/dev/null && mv -f "$DIR/boot-history.tmp" "$DIR/boot-history.log" 2>/dev/null
+}
+save_log() {
+    [ "$HISTN" -gt 0 ] 2>/dev/null || return 0
+    { printf '== boot %s up %s s ==\n' "$(date '+%F %T')" "$(cut -d' ' -f1 /proc/uptime)"; cat /run/hs-boot/boot.log; } > "$DIR/last-boot.log" 2>/dev/null
+}
+
+# Volume safety (opt-in, HSBOOT_VOLSAFE=1; UNTESTED on hardware): the first codec playback-volume control is set to 0
+# before stock is cut off so its output does not pop, and put back before any OS or stock starts. The old value is
+# kept in /run so a crash cannot lose it; vol_up is idempotent.
+VOLFILE=/run/hs-boot/vol
+vol_down() {
+    [ -n "${HSBOOT_VOLSAFE:-}" ] && command -v amixer >/dev/null 2>&1 && [ ! -f "$VOLFILE" ] || return 0
+    VID=$(amixer controls 2>/dev/null | grep -i 'Playback Volume' | sed -n 1p | sed 's/^numid=\([0-9]*\).*/\1/')
+    [ -n "$VID" ] || return 0
+    VV=$(amixer cget numid="$VID" 2>/dev/null | sed -n 's/^ *: values=\(.*\)$/\1/p' | sed -n 1p)
+    [ -n "$VV" ] || return 0
+    printf '%s %s\n' "$VID" "$VV" > "$VOLFILE" && amixer cset numid="$VID" 0,0 >/dev/null 2>&1
+}
+vol_up() {
+    [ -f "$VOLFILE" ] || return 0
+    read -r VID VV < "$VOLFILE"
+    amixer cset numid="$VID" "$VV" >/dev/null 2>&1
+    rm -f "$VOLFILE"
+}
 log() { echo "$(date '+%F %T') $*"; }
-stock() { log "-> stock ($1)"; systemctl start ac50.service; exit 0; }
+stock() { log "-> stock ($1)"; vol_up; save_log; systemctl start ac50.service; exit 0; }
 
 # An app is up: the stock unit is active, a process holds the surface MIDI port, or a known app process runs.
 alive() {
@@ -97,17 +129,31 @@ prepare_menukey() {
     fi
 }
 
+# The stock binary is ~100 MB: hashed at low priority behind the menu (the user is still choosing), read on a pick.
+FWJOB=
+start_fw_hash() {
+    [ -z "$FWJOB" ] || return 0
+    rm -f "$RUN/fw"
+    ( nice -n 19 sha256sum "$STOCK" 2>/dev/null | cut -d' ' -f1 > "$RUN/fw.tmp" && mv "$RUN/fw.tmp" "$RUN/fw" ) &
+    FWJOB=$!
+}
 check_firmware() {
     [ -z "$FW_OK" ] || return 0
-    HAVE=$(sha256sum "$STOCK" 2>/dev/null)
-    HAVE=${HAVE%% *}
+    [ -z "$FWJOB" ] || wait "$FWJOB" 2>/dev/null
+    HAVE=$(cat "$RUN/fw" 2>/dev/null)
+    if [ -z "$HAVE" ]; then                     # job missing or failed: hash it now
+        HAVE=$(sha256sum "$STOCK" 2>/dev/null); HAVE=${HAVE%% *}
+    fi
     [ -n "$HAVE" ] || stock "firmware hash unavailable"
     case " $FW " in *" $HAVE "*) FW_OK=1 ;; *) stock "stock app is not a tested firmware" ;; esac
 }
 
+roll_history
+vol_down
 # Open the picker without staging entry helpers or hashing the stock binary.
 systemctl stop ac50.service 2>/dev/null
 killall -9 -q "MPC Sample" 2>/dev/null
+start_fw_hash                                   # behind the menu, not after the pick
 BACK=${HSBOOT_BACK:-}                           # 1 = the menu is back after a deliberate exit: wait for a pick
 while :; do
     # ponytail: tmpfs log, emptied past 256 KB (appended to, so truncating in place is safe)
@@ -148,6 +194,8 @@ while :; do
         continue
     fi
     "$HSBOOT" started "$STATE" "$ID" || log "boot state not saved"
+    vol_up
+    save_log &
     [ "$ID" = stock ] && stock "chosen"
     # The picker has put up the launch screen. Verify only the chosen entry.
     check_firmware
