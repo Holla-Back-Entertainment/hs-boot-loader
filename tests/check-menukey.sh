@@ -10,9 +10,12 @@ cat > "$T/app.c" <<'C'
 #include <stdlib.h>
 #include <unistd.h>
 int main(int c, char **v) {   // app <file> <chunk>: open the "panel", read it in chunks, then idle 400 ms
-    (void)c; int fd = open(v[1], O_RDONLY); char b[4096]; int n = atoi(v[2]);
+    (void)c; if (getenv("PIDF")) { FILE *p = fopen(getenv("PIDF"), "w"); fprintf(p, "%d", (int)getpid()); fclose(p); }
+    int fd = open(v[1], O_RDONLY); char b[4096]; int n = atoi(v[2]);
+    int outfd = open(v[1], O_WRONLY);  // stock opens the LED output after its button input
+    if (outfd < 0) return 2;
     while (read(fd, b, n) > 0) usleep(1000);
-    usleep(400000); close(fd); return 0;
+    usleep(400000); close(outfd); close(fd); return 0;
 }
 C
 gcc -O2 -o "$T/app" "$T/app.c"
@@ -30,7 +33,7 @@ int main(int c, char **v) {   // mk <hex> [framed]: bytes to stdout, framed = 3 
 }
 C
 gcc -O2 -o "$T/mk" "$T/mk.c"
-printf '#!/bin/sh\ntouch %s/fired\n' "$T" > "$T/back.sh"
+printf '#!/bin/sh\nprintf %%s "$1" > %s/fired\n' "$T" > "$T/back.sh"
 FAIL=0
 run() {    # <name> <expect 1|0> <hex bytes> [framed]
     rm -f "$T/fired" "$T/panel"
@@ -52,6 +55,9 @@ run "other buttons"                      0 "90327f 90527f"
 run "realtime bytes in between"          1 "90 f8 31 7f fe 90 51 7f"
 run "framed (stock app mode)"            1 "90317f 90517f" framed 64
 run "framed, released"                   0 "90317f 90517f 805100" framed 96
+rm -f "$T/fired"; "$T/mk" 90317f90517f > "$T/panel"
+PIDF="$T/pid" HSMK_DEV="$T/panel" HSMK_BACK="$T/back.sh" HSMK_HOLD_MS=200 LD_PRELOAD="$PWD/out/hs-menukey.so" "$T/app" "$T/panel" 3
+sleep 0.2; if [ "$(cat "$T/fired")" = "$(cat "$T/pid")" ]; then echo "ok   back.sh gets the app's pid"; else echo "FAIL pid"; FAIL=1; fi
 # not the panel: the same bytes on another file do nothing
 rm -f "$T/fired"; "$T/mk" 90317f90517f > "$T/other"
 HSMK_DEV="$T/panel" HSMK_BACK="$T/back.sh" HSMK_HOLD_MS=200 LD_PRELOAD="$PWD/out/hs-menukey.so" "$T/app" "$T/other" 3

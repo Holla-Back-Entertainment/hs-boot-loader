@@ -45,9 +45,9 @@ cat > /tmp/hs-boot/hsboot <<EOF
 #!/bin/sh
 if [ "\$1" = pick ]; then
     echo "pick noauto=[\$HSBOOT_NOAUTO]" >> "$T/picks"
-    [ -e "$T/order" ] || {
+    [ -e "$T/first-pick" ] || {                  # the first menu opens before any helper is staged
         test ! -e /tmp/hs-boot/hs-menukey.so || exit 1
-        echo pick > "$T/order"
+        : > "$T/first-pick"
     }
 fi
 exec /tmp/hs-boot/hsboot.real "\$@"
@@ -57,7 +57,7 @@ chmod 755 /tmp/hs-boot/hsboot
 want "$(boot 'if [ -e "'$T'/ran" ]; then kill -9 $$; fi; : > "'$T'/ran"; exit 0')" "1 last=hs-os pending=hs-os crashes=1 "
 want "$(tr '\n' ' ' < "$T/picks")" "pick noauto=[] pick noauto=[1] "          # first pick auto-starts, the one after SHIFT+STOP waits
 grep -q 'exited to the menu' "$T/boot.log" || { echo "check-hs-os FAIL: no menu return"; cat "$T/boot.log"; exit 1; }
-want "$(tr '\n' ' ' < "$T/order")" "pick hash-stock "
+grep -q hash-stock "$T/order"                                              # hashed behind the menu: no fixed order
 test -f /tmp/hs-boot/hs-menukey.so
 want "$(cat "$T/pads")" "$T/HS OS/HS-OS/pads"                               # pads folder on this card
 want "$(boot 'exit 1')" "1 last=hs-os pending=hs-os crashes=2 "             # a second crash in a row
@@ -78,6 +78,17 @@ printf '#!/bin/sh\n: > "%s/off"\n' "$T" > "$T/bin/poweroff"; printf '#!/bin/sh\n
 printf '#!/bin/sh\necho "$*" >> "%s/systemctl.log"\n[ "$1" = is-system-running ] && [ -e "%s/off" ] && echo stopping\nexit 0\n' "$T" "$T" > "$T/bin/systemctl"
 chmod 755 "$T/bin/poweroff" "$T/bin/sync" "$T/bin/systemctl"
 want "$(boot 'exit 3')" "0 last=hs-os pending= crashes=0 "
+# an os.json entry gets the shim; SHIFT+STOP closes an app of any name and the menu returns even though its start
+# script saw it die and started stock. The run after it crashes, so boot.sh ends.
+rm -f "$A/hs-boot.state" "$T/ran" "$T/picks"
+printf '#!/bin/sh\necho "$*" >> "%s/systemctl.log"\n' "$T" > "$T/bin/systemctl"
+want "$(boot 'echo "$LD_PRELOAD" > "'$T'/preload"; [ -e "'$T'/ran" ] && exit 1; : > "'$T'/ran"; sh /tmp/hs-boot/back.sh $$ & sleep 20; exit 1')" "2 last=hs-os pending=hs-os crashes=1 "
+grep -q 'exited to the menu' "$T/boot.log" || { echo "check-hs-os FAIL: no menu return after back.sh"; cat "$T/boot.log"; exit 1; }
+grep -q 'hs-menukey.so' "$T/preload" || { echo "check-hs-os FAIL: no shim for an os.json entry"; exit 1; }
+: > "$A/os/hs-os/hs-own-exit"; rm -f "$A/hs-boot.state"
+boot 'echo "$LD_PRELOAD" > "'$T'/preload"; exit 1' > /dev/null
+grep -q 'hs-menukey.so' "$T/preload" && { echo "check-hs-os FAIL: hs-own-exit ignored"; exit 1; }
+rm "$A/os/hs-os/hs-own-exit"
 # autorun.sh.in: stock is killed first, and a failed boot-file pin starts it again (never a dead screen)
 mkdir -p "$T/ar/boot"; echo x > "$T/ar/boot/boot.sh"; echo x > "$T/ar/boot/hsboot"
 sed 's#@PINS@#0000  boot/boot.sh\n0000  boot/hsboot#' "$SRC/autorun.sh.in" > "$T/ar/autorun.sh"

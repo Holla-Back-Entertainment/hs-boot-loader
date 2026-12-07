@@ -48,7 +48,7 @@ Environment it provides:
 | `HSBOOT_DIR` | the card's `autorun/` folder |
 | `HSBOOT_OS_DIR` | your entry's folder |
 | `HSBOOT_STOCK` | path of the stock app binary |
-| `HSBOOT_MENUKEY` | path of the SHIFT+STOP shim, if active |
+| `HSBOOT_MENUKEY` | path of the SHIFT+STOP shim, if active (already in `LD_PRELOAD`) |
 
 Your start script must:
 
@@ -69,11 +69,22 @@ entry make Stock the menu's default.
 
 ### SHIFT+STOP back to the menu
 
-If your app has no exit of its own, do nothing: `hs-menukey.so` is put first in
-`LD_PRELOAD` and watches the panel for SHIFT+STOP held 2 s, then runs `back.sh`, which
-stops your app and returns to the menu. If you have your own exit, return 102.
-The shim only reads the panel's rawmidi stream (the card named "Surface") and
-passes all bytes through.
+Every entry gets this with no code: `hs-menukey.so` is put first in `LD_PRELOAD` and
+watches the panel for SHIFT+STOP held 2 s, then runs `back.sh`, which closes the process
+that was reading the buttons and returns to the menu. The shim only reads the panel's
+rawmidi stream (the card named "Surface") and passes all bytes through.
+
+If your app handles SHIFT+STOP itself (saving first, say), put an empty file named
+`hs-own-exit` in your OS folder and return 102 when it exits.
+
+It does not reach an app that is:
+
+- started as a systemd service (services do not inherit `LD_PRELOAD`),
+- statically linked,
+- reading the buttons without libc `open`/`read` on the rawmidi device.
+
+Do not clear or overwrite `LD_PRELOAD` (append to it), and do not restart your app in a
+loop without stopping when `/run/hs-boot/back` exists.
 
 ### Optional: pinning your files
 

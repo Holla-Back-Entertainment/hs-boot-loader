@@ -11,7 +11,7 @@
 #   Exit 101 = the same after a crash: boot is done, and the start stays counted as a crash.
 #   Exit 102 = "the user left me on purpose (SHIFT+STOP)": stock was NOT started, not a crash; the menu comes
 #   back and waits (no 5 s auto-start, so the OS just quit is not relaunched behind the user's back).
-# OSes with no way out of their own (an "autorun" entry, HS FX) get hs-menukey.so first in LD_PRELOAD: SHIFT+STOP held
+# Every entry (unless its folder holds an empty "hs-own-exit" file) gets hs-menukey.so first in LD_PRELOAD: SHIFT+STOP held
 # 2 s runs back.sh, which stops the OS and brings this menu back (HSBOOT_BACK=1 = started again by back.sh: no auto-start).
 #
 # D.S.B Boot: the menu is hsrecords (the graphical picker) when the card ships it, else (or if it fails) hsboot's
@@ -98,7 +98,8 @@ run_autorun() {
         else log "$ID: could not keep a view of autorun/: runs from its folder"; fi
     fi
     log "-> $ID: sh $M/$S"
-    (cd "$M" && HSBOOT_MENUKEY="$MENUKEY" LD_PRELOAD="$MENUKEY${MENUKEY:+${LD_PRELOAD:+:}}$LD_PRELOAD" sh "$M/$S")
+    K=$MENUKEY; [ -e "$M/hs-own-exit" ] && K=
+    (cd "$M" && HSBOOT_MENUKEY="$K" LD_PRELOAD="$K${K:+${LD_PRELOAD:+:}}$LD_PRELOAD" sh "$M/$S")
     log "$ID: its autorun returned $?: waiting for its app"
     i=0
     while [ "$i" -lt "$GRACE" ]; do
@@ -225,12 +226,20 @@ while :; do
     log "-> $ID ($START)"; save_log
     ( sleep "$HEALTHY" && "$HSBOOT" ok "$STATE" "$ID" && log "$ID ran ${HEALTHY}s: healthy" && save_log ) &
     TIMER=$!
-    HSBOOT_DIR="$DIR" HSBOOT_OS_DIR="$OSDIR" HSBOOT_STOCK="$STOCK" HSBOOT_MENUKEY="$MENUKEY" sh "$START"
+    KEY=$MENUKEY; [ -e "$OSDIR/hs-own-exit" ] && KEY=   # the OS handles SHIFT+STOP itself
+    rm -f /run/hs-boot/back
+    HSBOOT_DIR="$DIR" HSBOOT_OS_DIR="$OSDIR" HSBOOT_STOCK="$STOCK" HSBOOT_MENUKEY="$KEY" \
+        LD_PRELOAD="$KEY${KEY:+${LD_PRELOAD:+:}}$LD_PRELOAD" sh "$START"
     CODE=$?
     kill "$TIMER" 2>/dev/null
     wait "$TIMER" 2>/dev/null
 
     [ "$(systemctl is-system-running 2>/dev/null)" = stopping ] && exit 0
+    if [ -e /run/hs-boot/back ]; then           # back.sh closed it: the user asked for the menu, whatever the script
+        rm -f /run/hs-boot/back                 # made of its app dying (it may have started stock)
+        systemctl stop ac50.service 2>/dev/null
+        CODE=102
+    fi
     if [ "$CODE" = 100 ]; then
         "$HSBOOT" ok "$STATE" "$ID"             # a hand-over to stock is not a crash
         log "$ID handed over to stock"; save_log

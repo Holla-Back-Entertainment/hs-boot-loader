@@ -159,8 +159,8 @@ Two crashes in a row of the same entry make Stock the menu's default.
 
 ## SHIFT+STOP back to the menu
 
-An OS with no way out of its own gets `hs-menukey.so` first in `LD_PRELOAD`
-(`src/boot/hs-menukey.c`). It watches `read()` on the "Surface" rawmidi fd for SHIFT (49)
+Every entry (unless its folder holds an empty `hs-own-exit` file) gets `hs-menukey.so` first
+in `LD_PRELOAD` (`src/boot/hs-menukey.c`). It watches `read()` on the "Surface" rawmidi fd for SHIFT (49)
 and STOP (81) held 2 s, then spawns `/tmp/hs-boot/back.sh`, which stops the OS and
 re-runs `boot.sh` with `HSBOOT_BACK=1` (menu shown, no auto-start). It only reads: the
 panel's bytes pass through untouched.
@@ -211,8 +211,8 @@ See `docs/IMPLEMENTING.md`.
 - Classic and Carousel loaded on firmware 1.4.0.8 and returned to Stock automatically after two test-entry failures.
 - On firmware 1.4.0.8 the integrated D.S.B menu shared its SD card with a Mac, accepted a Mac eject, remounted the card and displayed the picker again. The test used scripted selection and confirmation.
 - The Records and SD Card ZIPs include the `hsrecords` graphical picker. Classic and Carousel use `hsboot`.
-- `back.sh` knows how to stop a few specific OSes (stock-app based, HS Tools, MPC Simple). An OS
-  with other processes should exit 102 itself, or add its process to `back.sh`.
+- SHIFT+STOP closes the process that was reading the buttons, plus the OSes `back.sh` knows by name.
+  It misses systemd services and static binaries (see `docs/IMPLEMENTING.md`).
 - The menu and splash screens carry Henry Skillz branding (`bootdraw.h`, `src/os/`).
 
 MIT licence for the code: see `LICENSE` and `NOTICE.txt`. The Henry Skillz, D.S.B and

@@ -5,6 +5,8 @@
 # exit 102 after a clean exit (SHIFT+STOP: back to the HS Boot menu, stock stays stopped),
 # 101 after anything else (stock starts, boot.sh counts the crash).
 # Nothing on internal storage changes.
+# hsos handles SHIFT+STOP itself (it saves first), so its folder needs an empty file "hs-own-exit": without it the
+# loader's own SHIFT+STOP could close hsos in the middle of that save.
 # This script runs from RAM (it copies itself to /tmp first): a shell reading its script off the card keeps the card
 # busy, and SD Card Access (PROJECT, sd-access.sh in hsos) must unmount it.
 case "$0" in

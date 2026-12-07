@@ -48,7 +48,8 @@ static void go_back(void) {
     if (__atomic_exchange_n(&fired, 1, __ATOMIC_SEQ_CST)) return;   // once per app run
     const char *s = getenv("HSMK_BACK"); if (!s) s = BACK;
     if (access(s, R_OK) != 0) { __atomic_store_n(&fired, 0, __ATOMIC_SEQ_CST); return; }
-    char *argv[] = {"sh", (char *)s, NULL};
+    char me[16]; snprintf(me, sizeof me, "%d", (int)getpid());     // back.sh closes this process, whatever it is called
+    char *argv[] = {"sh", (char *)s, me, NULL};
     char *envp[] = {"PATH=/usr/sbin:/usr/bin:/sbin:/bin", NULL};   // no LD_PRELOAD: back.sh's tools load nothing of ours
     posix_spawnattr_t a; posix_spawnattr_init(&a);
     posix_spawnattr_setflags(&a, POSIX_SPAWN_SETSID);
@@ -100,8 +101,9 @@ static void scan(const unsigned char *b, ssize_t n) {
         if (b[o] == 0 && b[o + 1] <= 16) feed(b + o + 16, b[o + 1]);
 }
 
-static void opened(int fd, const char *path) {
-    if (fd >= 0 && path && is_panel(path)) {
+static void opened(int fd, const char *path, int flags) {
+    // Stock opens separate input and LED output descriptors for the same ALSA node.
+    if (fd >= 0 && (flags & O_ACCMODE) != O_WRONLY && path && is_panel(path)) {
         panel_fd = fd; framed = getenv("HSMK_FRAMED") != NULL; status = nd = 0;   // HSMK_FRAMED: checks only
         __atomic_store_n(&shift_down, 0, __ATOMIC_SEQ_CST); __atomic_store_n(&stop_down, 0, __ATOMIC_SEQ_CST);
     }
@@ -110,12 +112,12 @@ static void opened(int fd, const char *path) {
 #define NEXT(name) static __typeof__(name) *real; if (!real) real = (__typeof__(name) *)dlsym(RTLD_NEXT, #name)
 #define MODE(flags) mode_t m = 0; if ((flags) & (O_CREAT | O_TMPFILE)) { va_list ap; va_start(ap, flags); m = va_arg(ap, mode_t); va_end(ap); }
 
-int open(const char *p, int f, ...)   { MODE(f); NEXT(open);   int fd = real(p, f, m); opened(fd, p); return fd; }
-int open64(const char *p, int f, ...) { MODE(f); NEXT(open64); int fd = real(p, f, m); opened(fd, p); return fd; }
-int openat(int d, const char *p, int f, ...)   { MODE(f); NEXT(openat);   int fd = real(d, p, f, m); opened(fd, p); return fd; }
-int openat64(int d, const char *p, int f, ...) { MODE(f); NEXT(openat64); int fd = real(d, p, f, m); opened(fd, p); return fd; }
-int __open_2(const char *p, int f)   { NEXT(__open_2);   int fd = real(p, f); opened(fd, p); return fd; }
-int __open64_2(const char *p, int f) { NEXT(__open64_2); int fd = real(p, f); opened(fd, p); return fd; }
+int open(const char *p, int f, ...)   { MODE(f); NEXT(open);   int fd = real(p, f, m); opened(fd, p, f); return fd; }
+int open64(const char *p, int f, ...) { MODE(f); NEXT(open64); int fd = real(p, f, m); opened(fd, p, f); return fd; }
+int openat(int d, const char *p, int f, ...)   { MODE(f); NEXT(openat);   int fd = real(d, p, f, m); opened(fd, p, f); return fd; }
+int openat64(int d, const char *p, int f, ...) { MODE(f); NEXT(openat64); int fd = real(d, p, f, m); opened(fd, p, f); return fd; }
+int __open_2(const char *p, int f)   { NEXT(__open_2);   int fd = real(p, f); opened(fd, p, f); return fd; }
+int __open64_2(const char *p, int f) { NEXT(__open64_2); int fd = real(p, f); opened(fd, p, f); return fd; }
 
 ssize_t read(int fd, void *b, size_t n) { NEXT(read); ssize_t r = real(fd, b, n); if (fd == panel_fd) scan(b, r); return r; }
 ssize_t __read_chk(int fd, void *b, size_t n, size_t bl) {
