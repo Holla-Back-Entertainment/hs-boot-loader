@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "menu.h"
+#include "manage.h"
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -209,6 +210,116 @@ static void check_dsb_boot(const char *tmp) {
     CHECK(third >= 32);
 }
 
+// Manage (manage.h): hide/show, locks from pins, remove, restore as os.js restoreOs does, and paths that must be refused.
+static int exists(const char *root, const char *rel) { char p[900]; struct stat st; snprintf(p, sizeof p, "%s/%s", root, rel); return !lstat(p, &st); }
+static int has_text(const char *root, const char *rel, const char *want) {
+    char p[900], b[256] = ""; snprintf(p, sizeof p, "%s/%s", root, rel);
+    FILE *f = fopen(p, "r"); if (!f) return 0;
+    size_t n = fread(b, 1, sizeof b - 1, f); fclose(f); b[n] = 0;
+    return !strcmp(b, want);
+}
+
+static void check_manage(const char *tmp) {
+    char card[600], dir[700], pins[700], p[900], err[96];
+    MgCard c; MgEntry e[MG_MAX];
+    // a 1.3 card: os/ in autorun/, hs-rollback/ at the card root
+    snprintf(card, sizeof card, "%s/mg card", tmp); mkdir(card, 0755);
+    snprintf(dir, sizeof dir, "%s/autorun", card); mkdir(dir, 0755);
+    mk(dir, "os"); mk(dir, "boot");
+    mk(dir, "os/My OS"); putf(dir, "os/My OS/autorun.sh", "exit 0\n"); putf(dir, "os/My OS/dsb-record.txt", "Mine\n");
+    mk(dir, "os/pinned"); putf(dir, "os/pinned/os.json", "{\"name\":\"Pinned\",\"start\":\"s.sh\"}"); putf(dir, "os/pinned/s.sh", "x");
+    mk(dir, "os/Shell"); putf(dir, "os/Shell/autorun.sh", "x");                     // pinned as boot/shell.sh, other case
+    mk(dir, "os/half"); putf(dir, "os/half/autorun.sh", "x"); putf(dir, "os/half/hs-hidden", "hs-updater");
+    mk(dir, "os/STOCK"); putf(dir, "os/STOCK/autorun.sh", "x");                     // reserved in any case: never listed
+    snprintf(p, sizeof p, "%s/os/link", dir); if (symlink(card, p)) {}               // a link is never listed or followed
+    snprintf(pins, sizeof pins, "%s/pins", tmp);
+    put(pins, "0000000000000000000000000000000000000000000000000000000000000000  boot/boot.sh\n"
+              "1111111111111111111111111111111111111111111111111111111111111111  os/pinned/s.sh\n"
+              "2222222222222222222222222222222222222222222222222222222222222222 *./boot/Shell.sh\n");
+    CHECK(!mg_open(&c, dir, pins) && !strcmp(c.card, card) && c.pins_ok);
+    int n = mg_list(&c, e, MG_MAX);
+    const char *ids[] = {"My OS", "Shell", "half", "pinned"};
+    CHECK(n == 4);
+    for (int i = 0; i < n && i < 4; i++) if (strcmp(e[i].id, ids[i])) { fprintf(stderr, "FAIL manage %d: %s\n", i, e[i].id); fails++; }
+    if (n == 4) {
+        CHECK(!strcmp(e[0].name, "Mine") && !e[0].locked && !e[0].hidden);
+        CHECK(e[1].locked && e[3].locked && !strcmp(e[3].name, "Pinned"));
+        CHECK(e[2].hidden && e[2].unfinished && !e[2].locked);
+    }
+    // locked entries: no hide, no remove; a missing pin list locks everything
+    CHECK(mg_hide(&c, "pinned", 1, err, sizeof err) && strstr(err, "Locked") && !exists(dir, "os/pinned/hs-hidden"));
+    CHECK(mg_remove(&c, "Shell", err, sizeof err) && exists(dir, "os/Shell/autorun.sh"));
+    MgCard nopins; mg_open(&nopins, dir, "/no/such/pins");
+    CHECK(!nopins.pins_ok && mg_locked(&nopins, "My OS") && mg_remove(&nopins, "My OS", err, sizeof err));
+    // bad ids are refused before anything is touched
+    const char *bad[] = {"", ".", "..", "../autorun", "os/x", "a/b", "stock", "Sd-Access", "hs-manage", ".hidden"};
+    for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) CHECK(mg_remove(&c, bad[i], err, sizeof err));
+    CHECK(mg_remove(&c, "link", err, sizeof err) && exists(card, "autorun/os/My OS/autorun.sh"));
+    // hide / show; an unfinished install cannot be shown
+    CHECK(!mg_hide(&c, "My OS", 1, err, sizeof err) && has_text(dir, "os/My OS/hs-hidden", ""));
+    Entry me[MAX_ENTRIES]; int mn = entries_load(dir, me, MAX_ENTRIES);
+    CHECK(entry_find(me, mn, "My OS") < 0);
+    CHECK(!mg_hide(&c, "My OS", 0, err, sizeof err) && !exists(dir, "os/My OS/hs-hidden"));
+    CHECK(mg_hide(&c, "half", 0, err, sizeof err) && exists(dir, "os/half/hs-hidden"));
+    // the menu lists Manage only for boot.sh (HSBOOT_MANAGE), after the OSes, and never starts it by itself
+    CHECK(entry_find(me, mn, ID_MANAGE) < 0);
+    setenv("HSBOOT_MANAGE", "1", 1);
+    mn = entries_load(dir, me, MAX_ENTRIES);
+    int mi = entry_find(me, mn, ID_MANAGE);
+    CHECK(mi == mn - 2 && !me[mi].start[0]);
+    BootState bs = {0}; int fb; snprintf(bs.last, sizeof bs.last, "%s", ID_MANAGE);
+    CHECK(boot_default(me, mn, &bs, &fb) == mn - 1);
+    char empty[700]; snprintf(empty, sizeof empty, "%s/mg-empty", tmp); mkdir(empty, 0755); mk(empty, "os");
+    CHECK(entries_load(empty, me, MAX_ENTRIES) == 1);                                 // nothing to manage: Stock only
+    unsetenv("HSBOOT_MANAGE");
+
+    // restore: a backup of "My OS" as installOs leaves it (replaced, added, files)
+    mk(card, "hs-rollback"); mk(card, "hs-rollback/os"); mk(card, "hs-rollback/os/My OS");
+    mk(card, "hs-rollback/os/My OS/files"); mk(card, "hs-rollback/os/My OS/files/lib");
+    putf(card, "hs-rollback/os/My OS/files/autorun.sh", "old start\n");
+    putf(card, "hs-rollback/os/My OS/files/lib/caf\xC3\xA9 1.so", "old lib\n");
+    putf(dir, "os/My OS/autorun.sh", "new start\n");
+    putf(dir, "os/My OS/new.txt", "added\n");
+    putf(dir, "os/My OS/hs-installed.json", "{}");
+    putf(dir, "os/My OS/keep.txt", "untouched\n");
+    putf(card, "hs-rollback/os/My OS/manifest.json",
+         "{\"files\":[\"autorun.sh\",\"lib/caf\\u00e9 1.so\",\"keep.txt\"],\"replaced\":[\"autorun.sh\",\"lib/caf\\u00e9 1.so\"],"
+         "\"added\":[\"new.txt\",\"gone.txt\"]}");
+    mg_list(&c, e, MG_MAX); CHECK(e[0].restorable && !e[1].restorable);
+    // refused, nothing changed: a manifest path out of the folder, then a backup file that is missing
+    putf(card, "hs-rollback/os/My OS/manifest.json.good", "");
+    snprintf(p, sizeof p, "%s/hs-rollback/os/My OS/manifest.json", card);
+    char good[400]; FILE *f = fopen(p, "r"); size_t gl = fread(good, 1, sizeof good - 1, f); fclose(f); good[gl] = 0;
+    put(p, "{\"replaced\":[\"../../x\"],\"added\":[]}");
+    CHECK(mg_restore(&c, "My OS", err, sizeof err) && strstr(err, "bad path") && has_text(dir, "os/My OS/autorun.sh", "new start\n"));
+    put(p, "{\"replaced\":[\"missing.sh\"],\"added\":[\"new.txt\"]}");
+    CHECK(mg_restore(&c, "My OS", err, sizeof err) && strstr(err, "incomplete") && exists(dir, "os/My OS/new.txt"));
+    put(p, "{\"replaced\":[\"a\"]}");
+    CHECK(mg_restore(&c, "My OS", err, sizeof err) && strstr(err, "unreadable"));
+    put(p, good);
+    putf(dir, "os/My OS/hs-hidden", "");                                              // the user's own hide survives
+    CHECK(!mg_restore(&c, "My OS", err, sizeof err));
+    CHECK(has_text(dir, "os/My OS/autorun.sh", "old start\n") && has_text(dir, "os/My OS/lib/caf\xC3\xA9 1.so", "old lib\n"));
+    CHECK(!exists(dir, "os/My OS/new.txt") && !exists(dir, "os/My OS/hs-installed.json") && has_text(dir, "os/My OS/keep.txt", "untouched\n"));
+    CHECK(has_text(dir, "os/My OS/hs-hidden", "") && !exists(card, "hs-rollback/os/My OS") && exists(card, "hs-rollback/os"));
+    CHECK(mg_restore(&c, "My OS", err, sizeof err) && strstr(err, "No previous"));
+    // remove: the folder and its backup; nothing outside them (a link inside is removed, its target kept)
+    mk(card, "hs-rollback/os/My OS"); putf(card, "hs-rollback/os/My OS/manifest.json", "{}");
+    mk(card, "hs-rollback/os/other"); putf(card, "hs-rollback/os/other/manifest.json", "{}");
+    putf(card, "outside.txt", "keep\n");
+    snprintf(p, sizeof p, "%s/os/My OS/lib/out", dir); if (symlink(card, p)) {}
+    CHECK(!mg_remove(&c, "My OS", err, sizeof err));
+    CHECK(!exists(dir, "os/My OS") && !exists(card, "hs-rollback/os/My OS") && exists(card, "hs-rollback/os/other/manifest.json"));
+    CHECK(has_text(card, "outside.txt", "keep\n") && exists(dir, "os/half/autorun.sh") && exists(dir, "os/pinned/s.sh"));
+    CHECK(mg_remove(&c, "My OS", err, sizeof err) && strstr(err, "gone"));
+    CHECK(!mg_remove(&c, "half", err, sizeof err) && !exists(dir, "os/half"));       // an unfinished install can be removed
+    // a 1.4 card: os/ and hs-rollback/ both at the root
+    snprintf(p, sizeof p, "%s/fw14", tmp); mkdir(p, 0755);
+    CHECK(!mg_open(&c, p, pins) && !strcmp(c.card, p));
+    // rel paths
+    CHECK(mg_rel_ok("a/b c.txt") && !mg_rel_ok("/a") && !mg_rel_ok("a//b") && !mg_rel_ok("a/./b") && !mg_rel_ok("a/..") && !mg_rel_ok("a\\b"));
+}
+
 static void check_input(void) {
     int sel = 0;
 #define IN(a, b, c) menu_input((const unsigned char[3]){a, b, c}, 2, &sel)
@@ -233,6 +344,7 @@ int main(void) {
     check_state(root);
     check_hs_os_card(root);
     check_dsb_boot(root);
+    check_manage(root);
     char cmd[600]; snprintf(cmd, sizeof cmd, "rm -rf '%s'", root);
     if (system(cmd)) {}
     if (fails) { fprintf(stderr, "check_menu: %d failed\n", fails); return 1; }

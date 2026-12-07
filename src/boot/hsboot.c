@@ -5,6 +5,12 @@
 //   hsboot started <state file> <id>          before an entry starts (counts it as unconfirmed)
 //   hsboot ok <state file> <id>               the entry ran long enough: not a crash
 //   hsboot splash <title> <status>            loading / shutting-down screen, then exit
+//   hsboot notice <title> <line> [seconds]    a two-line message screen (e.g. after an update), held for seconds
+//                                             (on 1.4 the DRM picture goes when hsboot exits), then exit
+//   hsboot manage <autorun dir> <pins file>   the Manage screens: hide, show, restore or remove an os/ folder.
+//                                             Exit 0 = back to the menu, 2 = no screen/panel. Pins lock entries.
+//   hsboot manage-list <autorun dir> <pins>   the same list, no hardware: "id|name|hidden unfinished locked restorable"
+//   hsboot manage-do <autorun dir> <pins> hide|show|remove|restore <id>   one action, no hardware (checks, lab)
 //   hsboot surface-busy                       exit 0 and print "pid name" when a process holds the surface MIDI port,
 //                                             1 when none does, 2 when there is no surface (boot.sh: "is an OS up?")
 // HSBOOT_HEADLESS=1 makes pick print the default at once without hardware (boot.sh dry runs).
@@ -21,6 +27,7 @@
 #include "../hw.h"
 #include "menu.h"
 #include "bootdraw.h"
+#include "managedraw.h"
 
 
 static volatile sig_atomic_t quit;
@@ -123,9 +130,11 @@ static int sd_access(int confirm, const char *lun, const char *udc) {
     if ((confirm && panel < 0) || fb_open() < 0) return 2;
     th_reset();
     fill(0, 0, SCR_W, SCR_H, CO_BG);
-    C(FM, 0, 70, SCR_W, "SD Card Access", CO_ACCENT);
-    C(FM, 0, 112, SCR_W, confirm ? "Connect your computer by USB" : "Eject the card on your computer", CO_INK);
-    C(FS, 0, 148, SCR_W, confirm ? "PUSH to share   TURN to cancel" : "Menu returns after eject or USB disconnect", CO_INK2);
+    C(FM, 0, 60, SCR_W, "Update", CO_ACCENT);
+    C(FM, 0, 96, SCR_W, confirm ? "Connect your computer by USB" : "The card is open on your computer", CO_INK);
+    C(FM, 0, 120, SCR_W, "Go to hsdsb.app/update", CO_INK);
+    C(FM, 0, 144, SCR_W, "Eject when done", CO_INK);
+    C(FS, 0, 176, SCR_W, confirm ? "PUSH to update   TURN to cancel" : "Menu returns after eject or USB disconnect", CO_INK2);
     fb_flush();
     if (confirm) {
         panel_init();
@@ -170,6 +179,104 @@ static int mark(const char *statef, const char *id, int ok) {
     BootState st; state_load(statef, &st);
     if (ok) state_ok(&st, id); else state_started(&st, id);
     return state_save(statef, &st) ? 1 : 0;
+}
+
+static int notice(const char *title, const char *line, int seconds) {   // a two-line message, e.g. "Update installed"
+    if (fb_open() < 0) return 2;
+    th_reset();
+    fill(0, 0, SCR_W, SCR_H, CO_BG);
+    C(FM, 0, 96, SCR_W, title, CO_ACCENT);
+    C(FM, 0, 132, SCR_W, line, CO_INK);
+    fb_flush();
+    if (seconds > 0) poll(NULL, 0, seconds * 1000);
+    return 0;
+}
+
+// ---------- Manage (manage.h / managedraw.h) ----------
+static int mg_wait_input(MidiIn *in, int *sel, int rows) {          // one menu_input result != 0, or -1 on a signal
+    while (!quit) {
+        struct pollfd q = {panel, POLLIN, 0};
+        if (poll(&q, 1, 100) <= 0) continue;
+        unsigned char b[64]; ssize_t r = read(panel, b, sizeof b);
+        for (ssize_t i = 0; i < r; i++) {
+            if (!midi_feed(in, b[i])) continue;
+            int h = menu_input(in->m, rows, sel);
+            if (h) return h;
+        }
+    }
+    return -1;
+}
+
+static int manage(const char *autorun, const char *pins) {
+    static MgCard card;
+    static MgEntry e[MG_MAX];
+    signal(SIGINT, on_sig); signal(SIGTERM, on_sig); signal(SIGPIPE, SIG_IGN);
+    mg_open(&card, autorun, pins);
+    char p[600]; snprintf(p, sizeof p, "%s/boot/sd-access.sh", autorun);
+    int update = !access(p, R_OK);
+    for (int i = 0; i < 20 && (panel = open_card("Control Surface")) < 0; i++) poll(NULL, 0, 100);
+    if (panel < 0 || fb_open() < 0) return 2;
+    panel_init();
+    MidiIn in = {0};
+    char note[96] = "", err[96];
+    int sel = 0;
+    while (!quit) {
+        int n = mg_list(&card, e, MG_MAX);
+        if (sel > n) sel = n;
+        mg_draw_list(e, n, sel, note, update); fb_flush();
+        int h = mg_wait_input(&in, &sel, n + 1);
+        if (h < 0) break;
+        if (h == 1) { note[0] = 0; continue; }
+        if (sel == n) return 0;                                      // Back to the menu
+        MgEntry cur = e[sel];
+        int act[8], na = mg_actions(&cur, act), a = 0;
+        char anote[96] = "";
+        for (int done = 0; !done && !quit; ) {
+            mg_draw_actions(&cur, act, na, a, anote); fb_flush();
+            if ((h = mg_wait_input(&in, &a, na)) < 0) break;
+            if (h == 1) continue;
+            int what = act[a], rc = 0;
+            if (what == MA_BACK) break;
+            if (what == MA_REMOVE || what == MA_RESTORE) {           // asked again; Cancel first, so a double push cancels
+                int yes = 0;
+                for (;;) {
+                    mg_draw_confirm(&cur, what, yes); fb_flush();
+                    if ((h = mg_wait_input(&in, &yes, 2)) != 1) break;
+                }
+                if (h != 2 || yes != 1) continue;
+                mg_draw_busy(what == MA_REMOVE ? "Removing..." : "Restoring..."); fb_flush();
+                rc = what == MA_REMOVE ? mg_remove(&card, cur.id, err, sizeof err) : mg_restore(&card, cur.id, err, sizeof err);
+            } else rc = mg_hide(&card, cur.id, what == MA_HIDE, err, sizeof err);
+            fprintf(stderr, "hsboot manage: %s %s: %s\n", MA_LABEL[what], cur.id, rc ? err : "done");
+            if (rc) { snprintf(anote, sizeof anote, "%s", err); continue; }
+            snprintf(note, sizeof note, "%s %s", what == MA_HIDE ? "Hidden:" : what == MA_SHOW ? "Shown:" :
+                     what == MA_REMOVE ? "Removed:" : "Restored:", cur.name);
+            done = 1;
+        }
+    }
+    return quit ? 2 : 0;
+}
+
+static int manage_list(const char *autorun, const char *pins) {
+    static MgCard card;
+    static MgEntry e[MG_MAX];
+    mg_open(&card, autorun, pins);
+    int n = mg_list(&card, e, MG_MAX);
+    for (int i = 0; i < n; i++)
+        printf("%s|%s|%s%s%s%s\n", e[i].id, e[i].name, e[i].hidden ? "hidden " : "", e[i].unfinished ? "unfinished " : "",
+               e[i].locked ? "locked " : "", e[i].restorable ? "restorable" : "");
+    return 0;
+}
+
+static int manage_do(const char *autorun, const char *pins, const char *what, const char *id) {
+    static MgCard card;
+    char err[96] = "";
+    mg_open(&card, autorun, pins);
+    int rc = !strcmp(what, "hide") ? mg_hide(&card, id, 1, err, sizeof err) : !strcmp(what, "show") ? mg_hide(&card, id, 0, err, sizeof err)
+           : !strcmp(what, "remove") ? mg_remove(&card, id, err, sizeof err) : !strcmp(what, "restore") ? mg_restore(&card, id, err, sizeof err)
+           : (snprintf(err, sizeof err, "unknown action"), -1);
+    if (rc) fprintf(stderr, "hsboot manage: %s %s: %s\n", what, id, err);
+    return rc ? 1 : 0;
 }
 
 static int splash(const char *title, const char *status) {
@@ -226,14 +333,18 @@ static int surface_busy(void) {
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "surface-busy")) return surface_busy();
     if (argc == 4 && !strcmp(argv[1], "splash")) return splash(argv[2], argv[3]);
+    if ((argc == 4 || argc == 5) && !strcmp(argv[1], "notice")) return notice(argv[2], argv[3], argc == 5 ? atoi(argv[4]) : 0);
     if (argc == 3 && !strcmp(argv[1], "sd-access") && !strcmp(argv[2], "confirm"))
         return sd_access(1, NULL, NULL);
     if (argc == 5 && !strcmp(argv[1], "sd-access") && !strcmp(argv[2], "wait"))
         return sd_access(0, argv[3], argv[4]);
+    if (argc == 4 && !strcmp(argv[1], "manage")) return manage(argv[2], argv[3]);
+    if (argc == 4 && !strcmp(argv[1], "manage-list")) return manage_list(argv[2], argv[3]);
+    if (argc == 6 && !strcmp(argv[1], "manage-do")) return manage_do(argv[2], argv[3], argv[4], argv[5]);
     if (argc == 4 && !strcmp(argv[1], "pick")) return pick(argv[2], argv[3]);
     if (argc == 4 && !strcmp(argv[1], "list")) return list(argv[2], argv[3]);
     if (argc == 4 && !strcmp(argv[1], "started")) return mark(argv[2], argv[3], 0);
     if (argc == 4 && !strcmp(argv[1], "ok")) return mark(argv[2], argv[3], 1);
-    fprintf(stderr, "usage: hsboot pick|list <autorun dir> <state file> | started|ok <state file> <id> | splash <title> <status> | surface-busy\n");
+    fprintf(stderr, "usage: hsboot pick|list <autorun dir> <state file> | started|ok <state file> <id> | splash <title> <status> | notice <title> <line> [seconds] | manage|manage-list <autorun dir> <pins> | manage-do <autorun dir> <pins> <action> <id> | surface-busy\n");
     return 1;
 }

@@ -211,7 +211,7 @@ static int builtin(const char *autorun_dir, Entry *e, const char *id, const char
 // a folder name that can be an id: fits, no control bytes (it is written to the state file, one per line)
 static int good_folder(const char *s) {
     if (!s[0] || s[0] == '.' || strlen(s) >= sizeof ((Entry *)0)->id) return 0;
-    if (!strcmp(s, ID_HSAKAI) || !strcmp(s, ID_HSFX) || !strcmp(s, ID_SD_ACCESS) || !strcmp(s, ID_STOCK)) return 0;
+    if (!strcmp(s, ID_HSAKAI) || !strcmp(s, ID_HSFX) || !strcmp(s, ID_SD_ACCESS) || !strcmp(s, ID_STOCK) || !strcmp(s, ID_MANAGE)) return 0;
     for (; *s; s++) if ((unsigned char)*s < 0x20 || *s == 0x7F || *s == '=') return 0;
     return 1;
 }
@@ -225,7 +225,7 @@ int entries_load(const char *autorun_dir, Entry *e, int max) {
     char osdir[512]; snprintf(osdir, sizeof osdir, "%s/os", autorun_dir);
     DIR *d = opendir(osdir);
     enum { SCAN = 256 };
-    char *names[SCAN]; int nn = 0;
+    char *names[SCAN]; int nn = 0, folders = 0;
     if (d) {
         struct dirent *de;
         while ((de = readdir(d)) && nn < SCAN) {
@@ -233,6 +233,7 @@ int entries_load(const char *autorun_dir, Entry *e, int max) {
             char p[800]; struct stat st;
             snprintf(p, sizeof p, "%s/%s", osdir, de->d_name);
             if (stat(p, &st) || !S_ISDIR(st.st_mode)) continue;
+            folders++;                                                // hidden ones too: Manage can show them again
             char hp[900]; snprintf(hp, sizeof hp, "%s/hs-hidden", p);   // an empty file "hs-hidden" in the folder hides it without deleting it
             if (access(hp, F_OK) == 0) continue;
             if (!(names[nn] = strdup(de->d_name))) break;
@@ -248,7 +249,13 @@ int entries_load(const char *autorun_dir, Entry *e, int max) {
         } else fprintf(stderr, "hsboot: %s: menu full\n", names[i]);
         free(names[i]);
     }
-    if (n < max - 1) n += builtin(autorun_dir, &e[n], ID_SD_ACCESS, "SD Card Access");
+    const char *mg = getenv("HSBOOT_MANAGE");                      // only boot.sh runs Manage (not the integrated D.S.B session)
+    if (folders && mg && mg[0] && n < max - 2) {                    // never take Update's slot
+        builtin(autorun_dir, &e[n], ID_MANAGE, "Manage");
+        e[n].start[0] = 0;                                            // hsboot manage, not a script
+        snprintf(e[n++].version, sizeof e->version, "Hide, remove, restore");
+    }
+    if (n < max - 1) n += builtin(autorun_dir, &e[n], ID_SD_ACCESS, "Update");
     builtin(autorun_dir, &e[n++], ID_STOCK, "Stock");
     return n;
 }
@@ -304,7 +311,7 @@ int boot_default(const Entry *e, int n, const BootState *s, int *fallback) {
     if (s->pending[0] && s->crashes >= 2) { *fallback = 1; int i = entry_find(e, n, ID_STOCK); return i < 0 ? n - 1 : i; }
     int i = s->last[0] ? entry_find(e, n, s->last) : -1;
     if (i < 0) i = 0;
-    return !strcmp(e[i].id, ID_SD_ACCESS) ? n - 1 : i;
+    return !strcmp(e[i].id, ID_SD_ACCESS) || !strcmp(e[i].id, ID_MANAGE) ? n - 1 : i;   // never auto-start a tool
 }
 
 int menu_input(const unsigned char m[3], int n, int *sel) {

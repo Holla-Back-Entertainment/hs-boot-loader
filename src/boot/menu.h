@@ -9,6 +9,7 @@
 #define ID_HSFX "hs-fx"
 #define ID_SD_ACCESS "sd-access"
 #define ID_STOCK "stock"
+#define ID_MANAGE "hs-manage"                // Manage (boot.sh sets HSBOOT_MANAGE=1 to list it); never a folder name
 
 enum { KIND_BUILTIN, KIND_NATIVE, KIND_AUTORUN };   // boot/<id>.sh | os/<f>/os.json | os/<f>/autorun.json (an OS's release folder)
 
@@ -41,7 +42,8 @@ int autorun_script(const char *dir, char *out, size_t on);
 int label_name(const char *dir, const char *folder, char *name, size_t nn, char *sub, size_t sn);
 
 // HS AKAI (card has boot/hs-akai.sh), HS FX (boot/hs-fx.sh), then <autorun>/os/<folder>/ entries sorted
-// by folder name (os.json = native, else autorun.json / autorun.sh = an unchanged OS release), Stock last.
+// by folder name (os.json = native, else autorun.json / autorun.sh = an unchanged OS release), then Manage
+// (only when HSBOOT_MANAGE is set and os/ has a folder) and Update (boot/sd-access.sh), Stock last.
 // Folders with a bad os.json or no start script are skipped (reason on stderr).
 int entries_load(const char *autorun_dir, Entry *e, int max);
 int entry_find(const Entry *e, int n, const char *id);

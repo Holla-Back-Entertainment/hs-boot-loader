@@ -45,9 +45,9 @@ cat > /tmp/hs-boot/hsboot <<EOF
 #!/bin/sh
 if [ "\$1" = pick ]; then
     echo "pick noauto=[\$HSBOOT_NOAUTO]" >> "$T/picks"
-    [ -e "$T/order" ] || {
+    grep -qsx pick "$T/order" || {
         test ! -e /tmp/hs-boot/hs-menukey.so || exit 1
-        echo pick > "$T/order"
+        echo pick >> "$T/order"
     }
 fi
 exec /tmp/hs-boot/hsboot.real "\$@"
@@ -57,7 +57,7 @@ chmod 755 /tmp/hs-boot/hsboot
 want "$(boot 'if [ -e "'$T'/ran" ]; then kill -9 $$; fi; : > "'$T'/ran"; exit 0')" "1 last=hs-os pending=hs-os crashes=1 "
 want "$(tr '\n' ' ' < "$T/picks")" "pick noauto=[] pick noauto=[1] "          # first pick auto-starts, the one after SHIFT+STOP waits
 grep -q 'exited to the menu' "$T/boot.log" || { echo "check-hs-os FAIL: no menu return"; cat "$T/boot.log"; exit 1; }
-want "$(tr '\n' ' ' < "$T/order")" "pick hash-stock "
+want "$(sort "$T/order" | tr '\n' ' ')" "hash-stock pick "   # hashed once, behind the menu: either may be first
 test -f /tmp/hs-boot/hs-menukey.so
 want "$(cat "$T/pads")" "$T/HS OS/HS-OS/pads"                               # pads folder on this card
 want "$(boot 'exit 1')" "1 last=hs-os pending=hs-os crashes=2 "             # a second crash in a row
@@ -78,6 +78,62 @@ printf '#!/bin/sh\n: > "%s/off"\n' "$T" > "$T/bin/poweroff"; printf '#!/bin/sh\n
 printf '#!/bin/sh\necho "$*" >> "%s/systemctl.log"\n[ "$1" = is-system-running ] && [ -e "%s/off" ] && echo stopping\nexit 0\n' "$T" "$T" > "$T/bin/systemctl"
 chmod 755 "$T/bin/poweroff" "$T/bin/sync" "$T/bin/systemctl"
 want "$(boot 'exit 3')" "0 last=hs-os pending= crashes=0 "
+# Update (sd-access): the USB loan returns 0. A changed or removed autorun.sh means a new loader was copied on:
+# "Update installed" and stock (the old pins are in RAM). An unchanged one goes back to the menu, which waits.
+rm -f "$T/off" "$A/hs-boot.state" "$T/picks"
+echo old > "$A/autorun.sh"
+printf 'case "$(cat "%s/sd-mode")" in change) echo new >> "$1/autorun.sh" ;; remove) rm -f "$1/autorun.sh" ;; esac\nexit 0\n' "$T" > "$A/boot/sd-access.sh"
+pins() { (cd "$A" && sha256sum boot/back.sh boot/hs-menukey.so boot/sd-access.sh os/hs-os/os.json os/hs-os/start.sh os/hs-os/hsos os/hs-os/hs-import os/hs-os/hs-base.so) > /tmp/hs-boot/pins; }
+cat > /tmp/hs-boot/hsboot <<EOF
+#!/bin/sh
+if [ "\$1" = pick ]; then
+    echo "pick noauto=[\$HSBOOT_NOAUTO]" >> "$T/picks"
+    [ -e "$T/sd-picked" ] || { : > "$T/sd-picked"; printf 'sd-access\n%s\n\nbuiltin\n' "$A/boot/sd-access.sh"; exit 0; }
+fi
+[ "\$1" = notice ] && echo "notice \$2 / \$3" >> "$T/picks"
+exec /tmp/hs-boot/hsboot.real "\$@"
+EOF
+echo keep > "$T/sd-mode"; rm -f "$T/sd-picked"
+want "$(boot 'exit 1')" "1 last=hs-os pending=hs-os crashes=1 "             # unchanged: menu (waiting), then the OS
+want "$(tr '\n' '|' < "$T/picks")" "pick noauto=[]|pick noauto=[1]|"
+for mode in change remove; do
+    echo "$mode" > "$T/sd-mode"; rm -f "$T/sd-picked" "$T/picks" "$T/pads"; echo old > "$A/autorun.sh"
+    r=$(HSBOOT_UPDATE_WAIT=0 boot 'exit 1'); want "${r%% *}" 1                # stock; the OS never runs
+    want "$(tr '\n' '|' < "$T/picks")" "pick noauto=[]|notice Update installed / Restart to finish|"
+    grep -q 'update installed: restart to finish' "$T/boot.log" && [ ! -e "$T/pads" ] ||
+        { echo "check-hs-os FAIL: update restart ($mode)"; cat "$T/boot.log"; exit 1; }
+done
+# Manage: boot.sh asks the menu for it (HSBOOT_MANAGE=1), runs "hsboot manage" with the card's pins and returns to
+# the menu, which waits; a failed Manage also returns to the menu (Stock stays reachable), never to stock directly.
+rm -f "$A/hs-boot.state" "$T/picks" "$T/pads"; pins
+cat > /tmp/hs-boot/hsboot <<EOF
+#!/bin/sh
+if [ "\$1" = pick ]; then
+    echo "pick noauto=[\$HSBOOT_NOAUTO] manage=[\$HSBOOT_MANAGE]" >> "$T/picks"
+    [ -e "$T/mg-picked" ] || { : > "$T/mg-picked"; printf 'hs-manage\n\n\nbuiltin\n'; exit 0; }
+fi
+[ "\$1" = manage ] && { echo "manage \$2 \$3" >> "$T/picks"; exit "\$(cat "$T/mg-rc")"; }
+exec /tmp/hs-boot/hsboot.real "\$@"
+EOF
+for rc in 0 2; do
+    echo "$rc" > "$T/mg-rc"; rm -f "$T/mg-picked" "$T/picks" "$A/hs-boot.state"
+    want "$(boot 'exit 1')" "1 last=hs-os pending=hs-os crashes=1 "             # menu (waiting) after Manage, then the OS
+    want "$(tr '\n' '|' < "$T/picks")" "pick noauto=[] manage=[1]|manage $A /tmp/hs-boot/pins|pick noauto=[1] manage=[1]|"
+done
+# the real hsboot on this card: Manage is listed, the pinned hs-os is locked; a dropped-in folder with spaces is
+# hidden, shown and removed with its backup, and nothing else on the card changes
+HSBOOT_MANAGE=1 /tmp/hs-boot/hsboot.real list "$A" "$A/hs-boot.state" | grep -q ' hs-manage ' || { echo "check-hs-os FAIL: no Manage entry"; exit 1; }
+want "$(/tmp/hs-boot/hsboot.real manage-list "$A" /tmp/hs-boot/pins)" "hs-os|D.S.B|locked "
+/tmp/hs-boot/hsboot.real manage-do "$A" /tmp/hs-boot/pins remove hs-os 2>/dev/null && { echo "check-hs-os FAIL: removed a pinned OS"; exit 1; }
+mkdir -p "$A/os/Drop In OS/sub" "$A/../hs-rollback/os/Drop In OS";   # 1.3 card: hs-rollback/ at the card root
+ echo x > "$A/os/Drop In OS/autorun.sh"; echo y > "$A/os/Drop In OS/sub/f"
+/tmp/hs-boot/hsboot.real manage-do "$A" /tmp/hs-boot/pins hide "Drop In OS" && [ -e "$A/os/Drop In OS/hs-hidden" ] ||
+    { echo "check-hs-os FAIL: hide"; exit 1; }
+/tmp/hs-boot/hsboot.real manage-do "$A" /tmp/hs-boot/pins show "Drop In OS" && [ ! -e "$A/os/Drop In OS/hs-hidden" ] ||
+    { echo "check-hs-os FAIL: show"; exit 1; }
+/tmp/hs-boot/hsboot.real manage-do "$A" /tmp/hs-boot/pins remove "Drop In OS" && [ ! -e "$A/os/Drop In OS" ] &&
+    [ ! -e "$A/../hs-rollback/os/Drop In OS" ] && [ -d "$A/../hs-rollback/os" ] && [ -f "$A/os/hs-os/start.sh" ] || { echo "check-hs-os FAIL: remove"; exit 1; }
+(cd "$A" && sha256sum -c /tmp/hs-boot/pins >/dev/null) || { echo "check-hs-os FAIL: Manage changed a pinned file"; exit 1; }
 # autorun.sh.in: stock is killed first, and a failed boot-file pin starts it again (never a dead screen)
 mkdir -p "$T/ar/boot"; echo x > "$T/ar/boot/boot.sh"; echo x > "$T/ar/boot/hsboot"
 sed 's#@PINS@#0000  boot/boot.sh\n0000  boot/hsboot#' "$SRC/autorun.sh.in" > "$T/ar/autorun.sh"

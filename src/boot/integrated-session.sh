@@ -120,7 +120,7 @@ while :; do
             card_lent=
             if [ ! -f "$card/DSB-Performance/files.sha256" ]; then exit 1; fi
             if [ "$result" != 0 ]; then
-                "$menu/boot/hsboot" splash "" "SD Card Access unavailable" || :
+                "$menu/boot/hsboot" splash "" "Update unavailable" || :
                 sleep 2
             fi
             continue ;;

@@ -92,9 +92,9 @@ and gets a menu with Stock, and can add any OS later by dropping a folder in.
 | 1.3 | `autorun/` folder: `autorun/autorun.sh`, `autorun/boot/`, `autorun/os/` |
 | 1.4 | card root: `autorun.sh`, `boot/`, `os/` |
 
-Both hold `autorun.sh`, `autorun.json`, `autorun.check`, `boot/` (the two scripts, the two
+Both hold `autorun.sh`, `autorun.json`, `autorun.check`, `hs-installed.json` (loader version and layout), `boot/` (the two scripts, the two
 binaries, LICENSE and NOTICE) and an empty `os/`. In section A, `<card>/autorun/os/` is
-`<card>/os/` on 1.4. With `os/` empty the menu defaults to Stock. The 1.4 layout also offers SD Card Access. Dropped-in folders need
+`<card>/os/` on 1.4. With `os/` empty the menu defaults to Stock. The 1.4 layout also offers Update. Dropped-in folders need
 no re-signing.
 
 For download, setup and PNG placement instructions, see
@@ -129,7 +129,9 @@ For example, `python3 tools/make_card.py --layout 1.3 --theme records --branding
 
 The builder includes the stock-app hash for
 1.3 and for 1.4.0.7. For another firmware add `--fw <sha256>` or `--fw-from <copy of the stock app>`
-(repeatable). Label simulator-only builds as developer previews and report the hardware coverage separately.
+(repeatable). `--version <v>` sets the loader version in `hs-installed.json` (default `dev`).
+`--releases <dir>` also copies the zip into `<dir>` and adds it, by layout, to `<dir>/releases.json`
+(version, zip name, its sha256, the tested firmware hashes and their known names). Label simulator-only builds as developer previews and report the hardware coverage separately.
 
 ### Firmware 1.4 notes (menu, test entry and Stock run on hardware 26 Nov 2026; see README)
 
@@ -141,14 +143,41 @@ The builder includes the stock-app hash for
 - If the firmware skips the autorun prompt (seen on our unit), nothing runs and stock stays up.
   Reboot with the card in.
 
-### SD Card Access (1.4)
+### Update (1.4)
 
-Select **SD Card Access** and push the encoder to confirm the USB handoff.
-The loader unmounts the card before presenting it to the computer as USB storage.
+Select **Update** (id `sd-access`) and push the encoder to confirm the USB handoff.
+The loader unmounts the card before presenting it to the computer as USB storage,
+and the screen points to hsdsb.app/update.
 Eject the drive on your computer when finished. The loader takes the card back
-and returns to the menu. USB MIDI and networking pause during the transfer.
+and returns to the menu, where new `os/` folders now show. If `autorun.sh` changed or was removed
+while the card was on the computer (a new loader was copied on), the screen says "Update installed /
+Restart to finish" and Stock starts: the running loader still holds the old pins in RAM. Restart to
+boot the new loader. USB MIDI and networking pause during the transfer.
 The loader requires the stock USB gadget scheme and a removable SD card it can
 unmount. The USB eject and return path was checked on firmware 1.4.0.8 with the integrated D.S.B menu and a Mac.
+
+### Manage (both layouts; host-checked, not yet run on hardware)
+
+When `os/` holds at least one folder, the menu lists **Manage** (id `hs-manage`, reserved) after the OSes.
+It never auto-starts. It runs inside `hsboot` (`hsboot manage <autorun dir> <pins>`), so the card has no new
+file to pin. TURN or a pad picks a row, PUSH opens it. Each OS folder, hidden ones included, offers:
+
+- **Hide from the menu / Show in the menu**: writes or deletes `os/<id>/hs-hidden`.
+- **Restore previous version**, when `hs-rollback/os/<id>/manifest.json` exists at the card root: the same
+  steps as the updater's `restoreOs` (`updater/os.js`). It holds `hs-hidden` = `hs-updater` while it runs,
+  then deletes the backup last.
+- **Remove...**: deletes `os/<id>/` and `hs-rollback/os/<id>/`. It asks again with **Cancel** selected, so
+  a double push cancels. Turn to the yes line, then push.
+
+Entries pinned by `autorun.sh` (`os/<id>/...` or `boot/<id>.sh`, as `card.js` `isPinned` reads them) show
+**LOCKED** and offer only Back. Without a readable pin list, every entry is locked. An `hs-updater`
+marker marks an unfinished install, shown as **UNFINISHED**. Remove or Restore can still finish it, but
+Show cannot. Paths are opened one part at a time without following links. Nothing outside those two
+folders is written. A remove that is cut short leaves the folder hidden, and Manage can remove it again.
+The menu returns after Manage exits, for any reason.
+The integrated D.S.B session does not list Manage because it does not set `HSBOOT_MANAGE`. The
+footer says new OSes and updates come from the HS Remote app or a computer (via **Update** on 1.4).
+The Sample has no internet.
 
 ### User install (put this on the download page)
 

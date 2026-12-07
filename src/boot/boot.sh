@@ -171,7 +171,7 @@ while :; do
     rc=1
     if [ -x "$RUN/hsrecords" ] && grep -q '  boot/hsrecords$' "$RUN/pins"; then
         rc=0
-        HSBOOT_NOAUTO="$BACK" "$RUN/hsrecords" pick "$DIR" "$STATE" > "$RUN/choice" || rc=$?
+        HSBOOT_MANAGE=1 HSBOOT_NOAUTO="$BACK" "$RUN/hsrecords" pick "$DIR" "$STATE" > "$RUN/choice" || rc=$?
         if [ "$rc" -eq 3 ]; then
             log "power off"
             sync
@@ -181,19 +181,32 @@ while :; do
     fi
     if [ "$rc" -ne 0 ]; then
         [ -x "$RUN/hsrecords" ] && log "record menu failed: text menu"
-        HSBOOT_NOAUTO="$BACK" "$HSBOOT" pick "$DIR" "$STATE" > "$RUN/choice" || stock "menu exit $?"
+        HSBOOT_MANAGE=1 HSBOOT_NOAUTO="$BACK" "$HSBOOT" pick "$DIR" "$STATE" > "$RUN/choice" || stock "menu exit $?"
     fi
     BACK=
     { IFS= read -r ID; IFS= read -r START; IFS= read -r OSDIR; IFS= read -r KIND; } < "$RUN/choice"
     [ -n "$ID" ] || stock "no choice"
+    if [ "$ID" = hs-manage ]; then             # Manage: hide, show, restore or remove os/ folders (hsboot, RAM copy)
+        log "manage"
+        "$HSBOOT" manage "$DIR" "$RUN/pins" || log "manage exit $?"
+        save_log
+        BACK=1                                  # whatever happened, the menu comes back and waits; Stock is always on it
+        continue
+    fi
     if [ "$ID" = sd-access ]; then
         check_firmware
         P=$(grep '  boot/sd-access\.sh$' "$RUN/pins" 2>/dev/null)
         if [ -n "$P" ] && cp "$START" "$RUN/sd-access.sh" &&
            (cd "$RUN" && printf '%s\n' "$P" | sed 's#  boot/#  #' | sha256sum -c >/dev/null 2>&1); then
+            AR=$( { sha256sum < "$DIR/autorun.sh"; } 2>/dev/null)
             sh "$RUN/sd-access.sh" "$DIR" "$HSBOOT"
             case "$?" in
-                0) ;;
+                0)  # Update: a new loader was copied on. This loader's pins are in RAM, so it must not keep picking.
+                    if [ "$( { sha256sum < "$DIR/autorun.sh"; } 2>/dev/null)" != "$AR" ]; then
+                        "$HSBOOT" notice "Update installed" "Restart to finish" "${HSBOOT_UPDATE_WAIT:-5}" 2>/dev/null ||
+                            sleep "${HSBOOT_UPDATE_WAIT:-5}"
+                        stock "update installed: restart to finish"
+                    fi ;;
                 3) log "SD Card Access: USB still holds the card"; exit 1 ;;
                 *) stock "SD Card Access could not return to the menu" ;;
             esac

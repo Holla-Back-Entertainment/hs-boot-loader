@@ -6,14 +6,17 @@
   tools/make_card.py --fw <sha256> [--fw <sha256> ...]        (add more tested firmwares)
   tools/make_card.py --fw-from /path/to/'MPC Sample' ...      (hash read from a copy of the stock app)
   tools/make_card.py --check-sign <folder>                    (verify an existing autorun.check)
+  tools/make_card.py --version 1.2.0 --releases <dir>         (copy the zip into <dir>, list it in <dir>/releases.json)
 
 --bin holds the built hsboot and hs-menukey.so (aarch64). Output: out/card-<layout>/ and
 out/hs-boot-loader-<layout>.zip. Layout 1.3 puts everything in autorun/ (the zip is unzipped at the card
 root). Layout 1.4 puts autorun.sh at the card root with boot/ and os/ beside it. autorun.sh finds its own
 folder, so the same file works in both. The os/ folder starts empty: add OS folders to it.
+hs-installed.json beside autorun.sh says which loader version and layout the card holds (for the updater).
 """
 import argparse
 import hashlib
+import json
 import shutil
 import sys
 import zipfile
@@ -28,6 +31,8 @@ BOOT_FILES = ["boot/boot.sh", "boot/back.sh", "boot/hsboot", "boot/hs-menukey.so
 # sha256 of the stock app on the firmwares our own cards were built for
 KNOWN_FW = {"1.3": "b6584cba76e416e432ad202509099d34373dc2c3d6a8fb625f5678bf0193b508",
             "1.4": "2271252ffded26830546d4ee1852e39a2c1f4c574a40c47fba10b5a397727ec2"}  # 1.4.0.7
+# firmware names for releases.json: only hashes whose firmware version is known for sure
+FW_NAMES = {KNOWN_FW["1.3"]: "1.3.0.12", KNOWN_FW["1.4"]: "1.4.0.7"}
 OS_README = """Put OS folders here: one folder per OS.
 - An OS release folder that has an autorun.sh (and optional autorun.json) works as it is.
 - A native entry has os.json {"name": "...", "version": "...", "start": "start.sh"} and a start.sh.
@@ -44,7 +49,8 @@ def sign(folder: Path) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def build(bindir: Path, fws: list[str], layout: str, theme: str, branding: str = "community") -> Path:
+def build(bindir: Path, fws: list[str], layout: str, theme: str, branding: str = "community",
+          version: str = "dev") -> Path:
     for h in fws:
         if len(h) != 64 or any(c not in "0123456789abcdef" for c in h):
             raise SystemExit(f"not a sha256: {h}")
@@ -119,12 +125,27 @@ def build(bindir: Path, fws: list[str], layout: str, theme: str, branding: str =
                    if "ssh" not in l.lower())          # the public loader has no SSH
     (auto / "autorun.sh").write_text(text, encoding="ascii")
     (auto / "autorun.check").write_text(sign(auto), encoding="ascii")
+    (auto / "hs-installed.json").write_text(json.dumps({"loader": version, "layout": layout}) + "\n", encoding="ascii")
     zpath = ROOT / "out" / f"hs-boot-loader-{suffix}.zip"
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
         for p in sorted(card.rglob("*")):
             z.write(p, p.relative_to(card).as_posix())
     print(f"layout {layout}, firmware hashes: {len(fws)}\nautorun.check {sign(auto)}\n{zpath}")
     return zpath
+
+
+def publish(zpath: Path, releases: Path, layout: str, version: str, fws: list[str]) -> None:
+    """Copy the zip into RELEASES and list it in RELEASES/releases.json (other layouts already listed are kept)."""
+    releases.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(zpath, releases / zpath.name)
+    index = releases / "releases.json"
+    data = json.loads(index.read_text(encoding="utf-8")) if index.is_file() else {}
+    data.setdefault("loader", {})[layout] = {
+        "version": version, "zip": zpath.name, "sha256": sha256(zpath),
+        "firmware": fws, "firmwareNames": [FW_NAMES[h] for h in fws if h in FW_NAMES],
+    }
+    index.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    print(index)
 
 
 def main() -> int:
@@ -137,6 +158,8 @@ def main() -> int:
     ap.add_argument("--theme", choices=["classic", "carousel", "records", "sdcard"], default="classic")
     ap.add_argument("--branding", choices=["community", "official"], default="community")
     ap.add_argument("--check-sign", type=Path, metavar="DIR", help="verify DIR/autorun.check and exit")
+    ap.add_argument("--version", default="dev", help="loader version written to hs-installed.json (default dev)")
+    ap.add_argument("--releases", type=Path, metavar="DIR", help="copy the zip into DIR and update DIR/releases.json")
     a = ap.parse_args()
     if a.check_sign:
         ok = (a.check_sign / "autorun.check").read_text().strip() == sign(a.check_sign)
@@ -145,7 +168,10 @@ def main() -> int:
     if a.branding == "official" and a.theme not in {"records", "sdcard"}:
         ap.error("--branding official requires --theme records or --theme sdcard")
     fws = [h.lower() for h in a.fw] + [sha256(p) for p in a.fw_from]
-    build(a.bin, list(dict.fromkeys([KNOWN_FW[a.layout], *fws])), a.layout, a.theme, a.branding)
+    fws = list(dict.fromkeys([KNOWN_FW[a.layout], *fws]))
+    zpath = build(a.bin, fws, a.layout, a.theme, a.branding, a.version)
+    if a.releases:
+        publish(zpath, a.releases, a.layout, a.version, fws)
     return 0
 
 
