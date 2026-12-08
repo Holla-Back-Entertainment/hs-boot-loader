@@ -360,3 +360,25 @@ test('rack engines: one that is not 64-bit ARM refuses the whole selection', asy
   await assert.rejects(installEngines(root, engines), /intel\.fm1x.*Nothing was written/);
   assert.deepEqual(root.log, []);
 });
+
+for (const wrap of ['', 'FM1EXXLSAMPLE-v0.0.4-test/']) {
+  test(`engines beside autorun/ go into the OS folder and an update keeps saves (${wrap || 'no wrapper'})`, async () => {
+    const files = {
+      'autorun/autorun.sh': 'run', 'autorun/autorun.json': '{}', 'autorun/autorun.check': 'c',
+      'FM1EXXLSAMPLE/engines/a.fm1x': 'engine', 'FM1EXXLSAMPLE/covers/a.png': 'png', 'FM1EXXLSAMPLE/saves/': '',
+      'FM1EXXLSAMPLE/LICENSES/MIT': 'mit',
+    };
+    const zip = makeZip(Object.fromEntries(Object.entries(files).map(([k, v]) => [wrap + k, v])));
+    const plan = await planOsZip(zip, 'FM1EXXLSAMPLE-v0.0.4-test.zip');
+    assert.deepEqual([plan.root, plan.id, plan.skipped, plan.bytes], [`${wrap}autorun`, 'fm1exxlsample', [], 18]);
+    const root = card('autorun/');
+    const info = await detectCard(root);
+    await installOs(root, info, plan, plan.id);
+    root.seed({ 'autorun/os/fm1exxlsample/FM1EXXLSAMPLE/saves/mine.sav': 'mine' });
+    await installOs(root, info, plan, plan.id);
+    const after = await root.dump();
+    assert.equal(after['autorun/os/fm1exxlsample/autorun.sh'], 'run');
+    assert.equal(after['autorun/os/fm1exxlsample/FM1EXXLSAMPLE/engines/a.fm1x'], 'engine');
+    assert.equal(after['autorun/os/fm1exxlsample/FM1EXXLSAMPLE/saves/mine.sav'], 'mine');
+  });
+}

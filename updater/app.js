@@ -1,6 +1,7 @@
 import { canManageOs, detectCard, idError, isPinned, listOses } from './card.js';
 import { artFor, CATALOG_URL, cleanCatalog, httpsUrl, listingAction, matchRelease, searchCatalog, updateNote } from './catalog.js';
 import { hasRack, installEngines, readEngines, readRack, SLOTS } from './fm1.js';
+import { getDir } from './fs.js';
 import { installLoader, loaderBackup, restoreLoader } from './loader.js';
 import { installOs, planOsZip, removeOs, resolveId, restoreOs } from './os.js';
 import { $, ask, button, el, icon } from './ui.js';
@@ -80,6 +81,7 @@ async function refresh() {
   await drawLoader();
   await drawOses();
   await drawRack();
+  await drawFm1();
   drawCatalog();
   $('drop-section').hidden = !canManageOs(info);
   // Preselect the firmware filter once per card; later changes are the user's.
@@ -211,7 +213,8 @@ function drawPlan() {
   $('plan-root-row').hidden = plan.roots.length < 2;
   $('plan-root').replaceChildren(...plan.roots.map((r) => el('option', { value: r, text: r || '(top of zip)' })));
   $('plan-root').value = plan.root;
-  const notes = [...plan.notes, plan.skipped.length ? `Not copied, see the developer's guide: ${plan.skipped.join(', ')}` : ''];
+  const old13 = state.info.layout === '1.4' && plan.files.some((f) => f.rel.startsWith('FM1EXXLSAMPLE/'));
+  const notes = [old13 ? 'This card uses the 1.4 layout. This build needs firmware 1.3.0.12.' : '', ...plan.notes, plan.skipped.length ? `Not copied, see the developer's guide: ${plan.skipped.join(', ')}` : ''];
   $('plan-skipped').hidden = !notes.some(Boolean);
   $('plan-skipped').textContent = notes.filter(Boolean).join(' ');
   $('os-id').value = plan.id;
@@ -246,7 +249,9 @@ async function installClick() {
 
 async function drawRack() {
   const show = await hasRack(state.root, state.info);
-  $('rack').hidden = !show;
+  $('rack-body').hidden = !show;
+  $('rack-none').hidden = show;
+  $('rack-none').textContent = 'This card has no FM1 Rack.';
   if (!show) return;
   const { used, names } = await readRack(state.root);
   $('rack-count').textContent = `${used} of ${SLOTS} slots used`;
@@ -272,6 +277,22 @@ async function drawRack() {
   countPicked();
 }
 
+/** The FM1EXXLSAMPLE card: can it be added here, and is it on the card already (under any folder name)? */
+async function drawFm1() {
+  const { info, root } = state;
+  const can = canManageOs(info);
+  let found = null;
+  for (const os of can ? await listOses(root, info) : []) {
+    if (await getDir(root, `${info.osDir}/${os.id}/FM1EXXLSAMPLE/engines`)) found = os;
+  }
+  $('fm1-add').disabled = !can;
+  $('fm1-warn').hidden = info.layout !== '1.4';
+  $('fm1-state').textContent = found
+    ? `${found.unfinished ? 'Unfinished install, add the zip again' : 'Already installed'}: ${info.osDir}/${found.id}`
+    : can ? 'Not on this card yet.'
+      : info.kind === 'empty' ? 'Install HS Boot first (Sample OS & mods tab).' : 'This card is read-only here.';
+}
+
 function filterRack() {
   const query = $('rack-query').value.trim().toLowerCase();
   for (const row of $('rack-list').children) row.hidden = !row.textContent.toLowerCase().includes(query);
@@ -284,7 +305,7 @@ function countPicked() {
 }
 
 async function takeEngines(file) {
-  if (!file || state.busy || !state.info || $('rack').hidden) return;
+  if (!file || state.busy || !state.info || $('rack-body').hidden) return;
   try {
     status('Reading the file…');
     state.rack = { engines: await readEngines(file), picked: new Set() };
@@ -359,6 +380,26 @@ if (!window.showDirectoryPicker) {
   status('This browser cannot open your card. Use Chrome or Edge on a computer.', 'bad');
 }
 $('choose').addEventListener('click', chooseCard);
+const tabs = [...document.querySelectorAll('[role=tab]')];
+function pickTab(tab) {
+  for (const t of tabs) {
+    t.setAttribute('aria-selected', t === tab);
+    t.tabIndex = t === tab ? 0 : -1;
+    $(t.getAttribute('aria-controls')).hidden = t !== tab;
+  }
+}
+tabs.forEach((tab, i) => {
+  tab.addEventListener('click', () => pickTab(tab));
+  tab.addEventListener('keydown', (e) => {
+    const to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const next = tabs[(to + tabs.length) % tabs.length];
+    pickTab(next);
+    next.focus();
+  });
+});
+$('fm1-add').addEventListener('click', () => $(state.info ? 'file' : 'choose').click()); // no card yet: pick one first
 $('file').addEventListener('change', (e) => { takeZip(e.target.files[0]); e.target.value = ''; });
 function dropZone(drop, take) {
   for (const type of ['dragenter', 'dragover']) drop.addEventListener(type, (e) => { e.preventDefault(); drop.classList.add('over'); });

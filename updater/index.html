@@ -42,6 +42,25 @@
     <p id="finish-text"></p>
   </section>
 
+  <section id="os-plan" aria-labelledby="plan-title" hidden>
+    <h3 id="plan-title"></h3>
+    <p id="plan-root-row" hidden><label for="plan-root">This zip has several OS folders. Use</label> <select id="plan-root"></select></p>
+    <p id="plan-skipped" class="warn" hidden></p>
+    <label for="os-id">Folder name on the card</label>
+    <input type="text" id="os-id" autocomplete="off" spellcheck="false" aria-describedby="id-error">
+    <p id="id-error" class="bad" aria-live="polite"></p>
+    <div class="row">
+      <button type="button" id="os-go" class="primary"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Copy to card</span></button>
+      <button type="button" id="os-cancel">Cancel</button>
+    </div>
+  </section>
+
+  <div class="tabs" role="tablist" aria-label="What to add">
+    <button type="button" role="tab" id="tab-os" aria-controls="panel-os" aria-selected="true">Sample OS &amp; mods</button>
+    <button type="button" role="tab" id="tab-fm1" aria-controls="panel-fm1" aria-selected="false" tabindex="-1">FM-1</button>
+  </div>
+
+  <div id="panel-os" role="tabpanel" aria-labelledby="tab-os">
   <section id="loader" aria-labelledby="loader-h" hidden>
     <h2 id="loader-h">Boot menu</h2>
     <div id="loader-body"></div>
@@ -59,22 +78,30 @@
       <span>Drop the developer's zip here, or click to pick it</span>
       <input type="file" id="file" accept=".zip,application/zip">
     </label>
-    <div id="os-plan" hidden>
-      <h3 id="plan-title"></h3>
-      <p id="plan-root-row" hidden><label for="plan-root">This zip has several OS folders. Use</label> <select id="plan-root"></select></p>
-      <p id="plan-skipped" class="warn" hidden></p>
-      <label for="os-id">Folder name on the card</label>
-      <input type="text" id="os-id" autocomplete="off" spellcheck="false" aria-describedby="id-error">
-      <p id="id-error" class="bad" aria-live="polite"></p>
-      <div class="row">
-        <button type="button" id="os-go" class="primary"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Copy to card</span></button>
-        <button type="button" id="os-cancel">Cancel</button>
-      </div>
-    </div>
   </section>
 
-  <section id="rack" aria-labelledby="rack-h" hidden>
-    <h2 id="rack-h">FM-1 Rack</h2>
+  <section id="find" aria-labelledby="find-h" hidden>
+    <h2 id="find-h"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg> Find more</h2>
+    <div class="row">
+      <input type="search" id="query" placeholder="Name, maker or tag" aria-label="Search listings">
+      <select id="line" aria-label="Firmware">
+        <option value="">All firmware</option>
+        <option value="1.3">Firmware 1.3</option>
+        <option value="1.4">Firmware 1.4</option>
+      </select>
+      <span id="count" class="muted" aria-live="polite"></span>
+    </div>
+    <p class="muted">Listings from <a href="https://samplemods.com/" target="_blank" rel="noopener noreferrer">samplemods.com</a>. A listing is not a promise that it works with HS Boot. Check the maker's guide.</p>
+    <ul id="results" class="list"></ul>
+    <button type="button" id="more" hidden>Show more</button>
+  </section>
+  </div>
+
+  <div id="panel-fm1" role="tabpanel" aria-labelledby="tab-fm1" hidden>
+  <section id="rack" aria-labelledby="rack-h">
+    <h2 id="rack-h">Engines for FM1 Rack</h2>
+    <p id="rack-none" class="muted">Choose your card to see its FM1 Rack.</p>
+    <div id="rack-body" hidden>
     <p id="rack-count" class="muted"></p>
     <div class="row">
       <a class="btn" href="https://github.com/sunskiefer/FM1EXXL/releases/download/v0.1.9/FM1EXXL-engines-0.2.1-mpc-aarch64.zip" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Get the engine pack (92 MB)</span></a>
@@ -93,23 +120,22 @@
       </div>
     </div>
     <p class="muted"><a href="https://thefirmwarehub.com" target="_blank" rel="noopener noreferrer">What each firmware does: thefirmwarehub.com</a></p>
+    </div>
   </section>
 
-  <section id="find" aria-labelledby="find-h" hidden>
-    <h2 id="find-h"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg> Find more</h2>
+  <section id="fm1-boot" aria-labelledby="fm1-boot-h">
+    <h2 id="fm1-boot-h">FM-1 for your boot menu</h2>
+    <h3>FM1EXXLSAMPLE</h3>
+    <img class="shot" src="fm1exxlsample.jpg" width="720" height="900" alt="FM1EXXLSAMPLE by L'Cronx: 190 FM-1 firmwares on the MPC Sample, firmware 1.3.0.12">
+    <p class="muted">By sunskiefer. Test release for MPC Sample firmware 1.3.0.12 only; its author has not run it on a real Sample. Runs as an OS from your card.</p>
+    <p id="fm1-state">Choose your card to add it.</p>
+    <p id="fm1-warn" class="warn" hidden>This card uses the 1.4 layout. This build needs firmware 1.3.0.12.</p>
     <div class="row">
-      <input type="search" id="query" placeholder="Name, maker or tag" aria-label="Search listings">
-      <select id="line" aria-label="Firmware">
-        <option value="">All firmware</option>
-        <option value="1.3">Firmware 1.3</option>
-        <option value="1.4">Firmware 1.4</option>
-      </select>
-      <span id="count" class="muted" aria-live="polite"></span>
+      <a class="btn" href="https://github.com/sunskiefer/FM1EXXLSAMPLE/releases/tag/v0.0.4-test" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span>Get zip</span></a>
+      <button type="button" id="fm1-add" class="primary"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg><span>Add the zip</span></button>
     </div>
-    <p class="muted">Listings from <a href="https://samplemods.com/" target="_blank" rel="noopener noreferrer">samplemods.com</a>. A listing is not a promise that it works with HS Boot. Check the maker's guide.</p>
-    <ul id="results" class="list"></ul>
-    <button type="button" id="more" hidden>Show more</button>
   </section>
+  </div>
 </main>
 
 <dialog id="confirm" aria-labelledby="confirm-title">

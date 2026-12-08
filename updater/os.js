@@ -48,13 +48,19 @@ export async function planOsZip(zip, zipName, chosenRoot, kind = 'hsboot') {
   // A release copied as it is: only its top scripts and its autorun folder.
   const wanted = (rel) => !release || rel === 'autorun' || rel.startsWith('autorun/') || /^[^/]+\.sh$/.test(rel);
   const prefix = root ? `${root}/` : '';
+  // FM1EXXLSAMPLE ships its engines beside autorun/; its start script also looks inside the OS folder, so they go there.
+  const home = release || !parent(root) ? '' : `${parent(root)}/`;
+  const data = `${home}FM1EXXLSAMPLE`;
+  const has = (dir) => entries.some((e) => e.name.startsWith(`${dir}/engines/`));
+  const side = !!root && !release ? has(data) && !has(`${prefix}FM1EXXLSAMPLE`) : has(`${prefix}FM1EXXLSAMPLE`);
   const files = [];
   const dirs = [];
   const skipped = new Set();
   for (const entry of entries) {
     if (entry.name === root) continue;
-    if (entry.name.startsWith(prefix) && wanted(entry.name.slice(prefix.length))) {
-      const rel = entry.name.slice(prefix.length);
+    const extra = side && (entry.name === data || entry.name.startsWith(`${data}/`));
+    if (extra || (entry.name.startsWith(prefix) && wanted(entry.name.slice(prefix.length)))) {
+      const rel = entry.name.slice(extra ? home.length : prefix.length);
       if (!OURS.includes(rel.toLowerCase())) (entry.dir ? dirs : files).push({ rel, entry });
     } else if (!(entry.dir && `${root}/`.startsWith(`${entry.name}/`))) {
       // report the first folder (or file) that leaves the path to the OS folder
@@ -74,7 +80,7 @@ export async function planOsZip(zip, zipName, chosenRoot, kind = 'hsboot') {
   const author = [json.author, json.developer].find((v) => typeof v === 'string' && v.trim());
   return {
     zip, zipName, kind, root, roots, notes, files, dirs, skipped: [...skipped].sort(),
-    id: suggestId(root, zipName, json),
+    id: side ? 'fm1exxlsample' : suggestId(root, zipName, json),
     developer: author ? author.slice(0, 80) : '',
     bytes: files.reduce((n, f) => n + f.entry.size, 0),
   };
