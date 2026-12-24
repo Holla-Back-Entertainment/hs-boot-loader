@@ -15,7 +15,27 @@ These 320 × 240 stills were rendered by the loader with demo entries. The
 [cover catalogue](docs/COMMUNITY-OS.md) shows the available artwork and links
 to each creator’s downloads.
 
-## Set up your SD card
+## Current download: one ZIP for firmware 1.3 and 1.4
+
+The current HS Boot download is on [hsdsb.app](https://hsdsb.app/update/#tab-dl),
+with its own install steps. It is **one ZIP for both firmware versions** and
+uses one layout:
+
+| Files at the card root | Where added OS entries go |
+|---|---|
+| `autorun/` and `autorun.sh` | `autorun/os/<entry>/` |
+
+Follow the guide on hsdsb.app for that ZIP. The easiest route is the
+[SD card updater](https://hsdsb.app/update/), which puts HS Boot on the card
+for you. The complete DSB kit already contains HS Boot, so DSB users do not
+need a separate loader download.
+
+The source for that one-ZIP build is not on this repository's `main` branch
+yet. The rest of this page documents the **developer preview releases** on
+GitHub Releases, which are firmware-specific and use the older layouts below.
+Do not mix the two sets of instructions.
+
+## Set up your SD card (developer preview releases)
 
 1. Check the stock firmware version in your Sample’s settings. Pick **one ZIP**
    from [GitHub Releases](https://github.com/Holla-Back-Entertainment/hs-boot-loader/releases).
